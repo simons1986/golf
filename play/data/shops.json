@@ -1,0 +1,13 @@
+{
+ "_안내": "회원사 광고 자료입니다. images 의 sign(가로 4:1 간판)·board(가로 2:1 광고판)·front(가로 2:1 매장 정면) 에 public/shops 안의 그림 파일 이름을 적으면(예: \"88jeyuk-sign.webp\") 게임이 그린 간판 대신 그 그림이 걸립니다. 비워 두면(null) 아래 글자와 색으로 그립니다. holes 는 이 가게가 나오는 CITY 홀 번호이고, 자세한 자리는 public/js/city-courses.js 의 shops 에 있습니다.",
+ "shops": [
+  { "id": "hongseong-best", "name": "홍성베스트골프존", "address": "홍북읍 청사로150번길 20", "lat": 36.6570412, "lng": 126.680778, "floor": "2층", "bg": "#0b3f8f", "fg": "#ffffff", "accent": "#7fe04a", "line": "스크린골프 · 열정이 시작되는 곳", "icon": "golf", "images": { "sign": null, "board": null, "front": null } },
+  { "id": "88jeyuk", "name": "88제육", "address": "홍북읍 의향로 273", "lat": 36.65854056, "lng": 126.68129338, "floor": "1층", "bg": "#c8281e", "fg": "#fff4d6", "accent": "#ffd23f", "line": "밥 한 공기 더! 제육 한 판", "icon": "bowl", "images": { "sign": null, "board": null, "front": null } },
+  { "id": "gobi", "name": "곱이곱다", "address": "홍북읍 청사로174번길 21", "lat": 36.6603335, "lng": 126.6805155, "floor": "1층", "bg": "#2a1c18", "fg": "#ffb454", "accent": "#ff6a3d", "line": "노릇노릇 곱창 한 점", "icon": "grill", "images": { "sign": null, "board": null, "front": null } },
+  { "id": "legend-chicken", "name": "전설의치킨", "address": "삽교읍 청사로192번길 20", "lat": 36.661621, "lng": 126.6802232, "floor": "1층", "bg": "#f2b21b", "fg": "#3a1a06", "accent": "#d5321e", "line": "라운드 끝나면 치킨이 전설", "icon": "chicken", "images": { "sign": null, "board": null, "front": null } },
+  { "id": "happy-table", "name": "행복한밥상", "address": "홍북읍 홍예로 97", "lat": 36.6384043, "lng": 126.6743492, "floor": "2층", "bg": "#2f7a3d", "fg": "#ffffff", "accent": "#ffe08a", "line": "집밥처럼 든든하게", "icon": "bowl", "images": { "sign": null, "board": null, "front": null } },
+  { "id": "chowon", "name": "초원축산물백화점", "address": "갈산면 상촌로 32-1", "lat": 36.6037921, "lng": 126.5509693, "floor": "1층", "bg": "#ffffff", "fg": "#c21f2c", "accent": "#2f8a45", "line": "좋은 고기 한자리에", "icon": "cow", "images": { "sign": null, "board": null, "front": null } },
+  { "id": "london-ball", "name": "런던로스트볼", "address": "응봉면 충서로 279", "lat": 36.66459, "lng": 126.77194, "floor": "1층", "bg": "#16244f", "fg": "#ffffff", "accent": "#b8202e", "line": "공은 내가 팔잖여~", "icon": "ball", "chacha": true, "images": { "sign": "london-ball-sign.webp", "board": null, "front": "london-ball-front.webp" } },
+  { "id": "guseuli", "name": "구슬이 산오징어양푼무침", "address": "예산읍 역전로 145-3", "lat": 36.69213332, "lng": 126.82995277, "floor": "1층", "bg": "#ffffff", "fg": "#d42a20", "accent": "#1f8a4c", "line": "산오징어 양푼무침", "icon": "squid", "brush": true, "images": { "sign": null, "board": null, "front": null } }
+ ]
+}
