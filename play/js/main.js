@@ -397,11 +397,11 @@ function startHole(index) {
   textStatus('코스를 둘러보는 중… 화면을 누르면 건너뜁니다.'); hud();
   if (n + 1 < H_N()) { const next = R.holes[n + 1]; setTimeout(() => buildHole(next), 5000); } // the next hole is computed while this one is played
 }
-function reset() { results = []; playTime = 0; recordSaid = false; localBest = bestOf(R.id); startHole(0); window.WinterExtras?.startMusic(); }
+function reset() { window.golfStat?.('start_' + R.id); results = []; playTime = 0; recordSaid = false; localBest = bestOf(R.id); startHole(0); window.WinterExtras?.startMusic(); }
 function startRound(id) { R = ROUNDS[id] || ROUNDS.adventure; $('roundNote').textContent = R.name + ' · ' + H_N() + '홀 · PAR ' + R.par + ' · OB·해저드 1벌타 · 비밀 지름길 · 시간 내 홀인하면 다음 홀'; reset(); }
 function endGame(reason) {
   if (modalKind === 'end' || ending) return; ending = true; if ($('rankDialog').open) $('rankDialog').close();
-  active = false; timing = false; expired = reason === 'timeout'; cancelDrag();
+  active = false; timing = false; expired = reason === 'timeout'; cancelDrag(); window.golfStat?.((reason === 'complete' ? 'done_' : 'fail_') + R.id); // counted only on the public addresses (tools/online/online.js)
   const bestBefore = localBest, cleared = results.length, failedShots = reason === 'timeout' ? shots : 0, strokes = results.reduce((a, b) => a + b, 0), all = strokes + (R.id === 'adventure' ? failedShots : 0); // ADVENTURE counts the strokes of the failed hole (its rule from the start); the new courses keep them apart
   const isBest = addRound(R.id, { cleared, total: all, over: overPar(), ms: playTime * 1000, done: reason === 'complete', strokes, aces: results.filter(v => v === 1).length, eagles: results.filter((v, i) => v - holePar(i) <= -2).length }); localBest = bestOf(R.id); amb.set(null);
   if (reason === 'timeout') { sfx.chargeStop(); sfx.play('end'); band.failStinger(); stage.classList.add('fail'); shake += .08; }

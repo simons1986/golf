@@ -9,3 +9,10 @@ window.golfApi = async (path, o = {}) => {
   const d = await r.json().catch(() => ({})); if (r.ok) return { ok: true, status: 200, json: async () => d };
   const m = d.message || ''; return { ok: false, status: r.status, json: async () => ({ error: r.status === 404 ? wait : /nickname/.test(m) ? '이 닉네임은 쓸 수 없어요. 한글, 영문, 숫자로 적어 주세요.' : /full/.test(m) ? '순위표가 가득 찼습니다. 운영자에게 알려 주세요.' : '기록을 저장하지 못했습니다. 다시 눌러 주세요.' }) };
 };
+// Counts per day only (golf_통계_저장소_설정.sql): page views, one visitor per device and day, rounds started and finished. No name or device number is sent, and nothing is sent outside the two public addresses.
+window.golfStat = (...k) => {
+  const c = window.BK_CFG, at = { 'golf-passion.netlify.app': '', 'simons1986.github.io': '_gh' }[location.hostname]; if (at === undefined || !c?.url) return;
+  try { const d = new Date(Date.now() + 324e5).toISOString().slice(0, 10); if (localStorage.getItem('golf_uv') !== d) { localStorage.setItem('golf_uv', d); k.push('uv' + at); } } catch { }
+  fetch(c.url + '/rest/v1/rpc/golf_stat_hit', { method: 'POST', keepalive: true, headers: { apikey: c.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_keys: k.map(x => x === 'view_game' || x === 'view_play' ? x + at : x) }) }).catch(() => { });
+};
+golfStat(/\/play\//.test(location.pathname) ? 'view_play' : 'view_game');
