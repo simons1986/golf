@@ -8,12 +8,15 @@ export const townReady = () => town;
 export function loadTown() {
   if (town || asked) return asked; const again = () => { asked = null; if (++tries < 4) setTimeout(loadTown, 6000 * tries); };
   return asked = fetch('./char/3d/town.bin').then(r => r.ok ? r.arrayBuffer() : null).then(b => {
-    if (!b) return again(); const hl = new Uint32Array(b, 0, 1)[0], meta = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, hl))), M = {}, base = 4 + hl, view = new DataView(b);
+    if (!b) return again(); town = unpack(b);
+  }).catch(again);
+}
+export function unpack(b) { // a file made by tools/town3d/pack.py -> { name: geometry }
+    const hl = new Uint32Array(b, 0, 1)[0], meta = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, hl))), M = {}, base = 4 + hl, view = new DataView(b);
     for (const [k, [o, n, ni, s]] of Object.entries(meta)) { const P = new Float32Array(n * 3), N = new Float32Array(n * 3), C = new Float32Array(n * 3), own = new Float32Array(n), limb = new Float32Array(n);
       for (let i = 0; i < n; i++) { const q = base + o + i * 13; for (let a = 0; a < 3; a++) { P[i * 3 + a] = view.getInt16(q + a * 2, true) / 32767 * s; N[i * 3 + a] = view.getInt8(q + 6 + a) / 127; const c = view.getUint8(q + 9 + a) / 255; C[i * 3 + a] = c * c * 2; } const t = view.getUint8(q + 12); own[i] = t & 1; limb[i] = (t >> 1) - 2; }
       const g = new T.BufferGeometry(), at = (name, a, w) => g.setAttribute(name, new T.BufferAttribute(a, w)); at('position', P, 3); at('normal', N, 3); at('color', C, 3); at('own', own, 1); at('limb', limb, 1); const io = base + o + n * 13; g.setIndex(new T.BufferAttribute(new Uint16Array(b.slice(io, io + ni * 2)), 1)); g.computeBoundingSphere(); g.userData.shared = true; M[k] = g; }
-    town = M;
-  }).catch(again);
+    return M;
 }
 
 // The same models for what crosses the course and can hit the ball. The hit shape stays the one in city-courses.js; the picture has its length and width.
