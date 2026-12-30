@@ -17,7 +17,8 @@ export function makeCore(save, on, rnd = Math.random, gates = null) {
   }
   function fail(at, e) { // e: how far off the tap was, null = there was none
     s.x = spot() + s.v * .25 * Math.max(0, at - land()); if (s.gate) s.x = Math.min(s.x, s.gate.at + 15); const off = e === null ? 0 : Math.max(.01, Math.abs(e - FEEL.lag) - windowAt(s.n)).toFixed(2); s.why = e === null ? (s.n ? '이번엔 놓쳤어요!' : '땅에 닿을 때 톡!') : `${off}초 ${e < FEEL.lag ? '빨랐어요' : '늦었어요'}`;
-    s.down = land(); s.known = e !== null; s.phase = 'roll'; s.x0 = s.x; s.t0 = at; s.v = Math.min(40, s.v * .5); if (s.gate) s.v = Math.max(0, Math.min(s.v, (s.gate.at + 15 - s.x) * 2 / ROLL)); // missed at a way: the ball stops before the end of this place on('miss', { e, stop: s.x0 + s.v * ROLL / 2 });
+    s.down = land(); s.known = e !== null; s.phase = 'roll'; s.x0 = s.x; s.t0 = at; s.v = Math.min(40, s.v * .5); if (s.gate) s.v = Math.max(0, Math.min(s.v, (s.gate.at + 15 - s.x) * 2 / ROLL)); // missed at a way: the ball stops before the end of this place
+    on('miss', { e, stop: s.x0 + s.v * ROLL / 2 });
   }
   function press(at = G.clock) {
     let again = false; if (s.phase === 'over') { if (G.clock - s.overAt > .3) { reset(); again = true; } else return; }
