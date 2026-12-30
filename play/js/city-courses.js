@@ -25,8 +25,8 @@ const crossing = (b, len = 4.4) => { const s = b.s; b.straight(len, { with: { su
 // regions: what world means for the old holes (name, theme, music)
 export const REGIONS = {
   naepo:  { name: '내포신도시', music: 'clubhouse-groove', band: 'village' },
-  park:   { name: '홍예공원', music: 'northern-lights', band: 'water' },
-  hong:   { name: '홍성읍', music: 'clubhouse-groove', band: 'forest' },
+  park:   { name: '홍예공원', music: 'pinpoint-lagoon', band: 'water' },
+  hong:   { name: '홍성읍', music: 'summit-drive', band: 'forest' },
   galsan: { name: '갈산', music: 'snow-lounge', band: 'forest' },
   sea:    { name: '남당항', music: 'northern-lights', band: 'water' },
   eung:   { name: '응봉', music: 'snow-slide', band: 'snow' },

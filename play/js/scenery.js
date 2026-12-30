@@ -2,6 +2,8 @@
 import * as THREE from '../vendor/three-lite.js';
 import { DS, SURF_IDS } from './track.js';
 import { BALL, CUP_R, VORTEX_R } from './physics.js';
+import { FILM, filmMat, filmRails, fairwayTex, filmSign } from './film.js';
+import { cityFloor, railStyle } from './film-city.js';
 
 export const THEMES = {
   forest:  { skyTop: '#4c9fe0', skyMid: '#bfe3d0', skyLow: '#f4f0c8', fog: '#cfe6c4', fogNear: 40, fogFar: 190, ground: '#4b8f4f', ground2: '#386f3f', rail: '#92623a', railTop: '#c18a55', slab: '#6a4a31', accent: '#ffd76a', sun: '#fff0c0', sunDir: [.55, .62, .35], hemiSky: '#cfeaff', hemiGround: '#5a7a48', exposure: 1.02 },
@@ -21,6 +23,8 @@ export const SURF_COL = {
   space:   { grass: ['#8f7fe0', '#7c6ccb'], wood: ['#a58a77', '#8e7565'], stone: ['#8d86bb', '#79729f'], cushion: ['#42d3a4', '#36c093'], snow: ['#f4fbff', '#e2f0f7'], ice: ['#9ad8ff', '#82c4ee'], cloud: ['#e8e0ff', '#d3c8f5'], metal: ['#8d9bd0', '#7684b8'] },
 };
 
+export let film = true; export const setFilm = on => { film = on; }; const FOREST = { ...THEMES.forest }, FSURF = { ...SURF_COL.forest };
+export function filmTheme(on) { film = on; Object.assign(THEMES.forest, on ? FILM : FOREST); Object.assign(SURF_COL.forest, on ? FILM.surf : FSURF); }
 export function mulberry(seed) { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 const col = hex => new THREE.Color(hex);
 const mixc = (a, b, t) => a.clone().lerp(b, t);
@@ -112,8 +116,8 @@ export function buildRibbon(course, themeKey, quality) {
     if (tr.segOK[i]) { if (!cur) { cur = { a: i, b: i + 1 }; runs.push(cur); } else cur.b = i + 1; } else cur = null;
   }
   const slabD = themeKey === 'sky' || themeKey === 'space' ? .7 : .5, railC = col(T.rail), railTop = col(T.railTop), slabC = col(T.slab);
-  const mats = new Map();
-  const matFor = kind => { if (!mats.has(kind)) mats.set(kind, new THREE.MeshLambertMaterial({ vertexColors: true, map: surfaceTexture(kind) })); return mats.get(kind); };
+  const mats = new Map(), cf = themeKey.startsWith('cityf_'), fm = cf || film && themeKey === 'forest';
+  const matFor = kind => { if (!mats.has(kind)) mats.set(kind, cf ? cityFloor(kind) : fm ? filmMat({ map: kind === 'grass' || kind === 'cushion' ? fairwayTex() : surfaceTexture(kind) }, { soft: 1 }) : new THREE.MeshLambertMaterial({ vertexColors: true, map: surfaceTexture(kind) })); return mats.get(kind); };
   const plain = new THREE.MeshLambertMaterial({ vertexColors: true });
   const P = (i, l, h = 0) => [tr.P[i * 3] + tr.R[i * 3] * l + tr.U[i * 3] * h, tr.P[i * 3 + 1] + tr.R[i * 3 + 1] * l + tr.U[i * 3 + 1] * h, tr.P[i * 3 + 2] + tr.R[i * 3 + 2] * l + tr.U[i * 3 + 2] * h];
   const bulk = { pos: [], nor: [], col: [], idx: [] }; // solid parts (walls/slab) share one mesh
@@ -150,7 +154,7 @@ export function buildRibbon(course, themeKey, quality) {
       } else quad(l0, r0, r1, l1, slabCol.clone().multiplyScalar(.95), sc(Ui, -1));
       for (const side of [-1, 1]) {
         const h0 = side < 0 ? tr.WL[i] : tr.WR[i], h1 = side < 0 ? tr.WL[j] : tr.WR[j];
-        if (h0 <= 0 || h1 <= 0) continue;
+        if (fm || h0 <= 0 || h1 <= 0) continue;
         const th = .2, c = railC.clone().multiplyScalar(1 + jit * 1.4), ct = railTop.clone();
         const in0 = P(i, side * w0, 0), in1 = P(j, side * w1, 0), it0 = P(i, side * w0, h0), it1 = P(j, side * w1, h1);
         const ot0 = P(i, side * (w0 + th), h0), ot1 = P(j, side * (w1 + th), h1), ob0 = P(i, side * (w0 + th), -slabD * .6), ob1 = P(j, side * (w1 + th), -slabD * .6);
@@ -160,7 +164,7 @@ export function buildRibbon(course, themeKey, quality) {
     for (const [i, dir] of [[run.a, -1], [run.b, 1]]) {
       const w = tr.W[i], capH = (dir < 0 ? tr.CAP[run.a] : tr.CAP[run.b]) ? .7 : 0, Ti = Tv(i), Ri = Rv(i), Ui = Uv(i);
       quad(P(i, -w, 0), P(i, w, 0), P(i, w, -slabD), P(i, -w, -slabD), slabC.clone().multiplyScalar(.95), sc(Ti, dir));
-      if (capH) {
+      if (capH && !fm) {
         const cc = railC.clone(), bk = -dir * .22, mv = p => [p[0] - Ti[0] * dir * .22, p[1] - Ti[1] * dir * .22, p[2] - Ti[2] * dir * .22];
         const A2 = P(i, -w - .2, capH), B2 = P(i, w + .2, capH), A0 = P(i, -w - .2, 0), B0 = P(i, w + .2, 0);
         // cap wall: front face looks into the course (-dir), back face outward (+dir), thickness .22 behind the end plane
@@ -197,6 +201,7 @@ export function buildRibbon(course, themeKey, quality) {
   const bg = new THREE.BufferGeometry();
   bg.setAttribute('position', new THREE.Float32BufferAttribute(bulk.pos, 3)); bg.setAttribute('normal', new THREE.Float32BufferAttribute(bulk.nor, 3)); bg.setAttribute('color', new THREE.Float32BufferAttribute(bulk.col, 3)); bg.setIndex(bulk.idx);
   const bm = new THREE.Mesh(bg, plain); bm.castShadow = true; bm.receiveShadow = true; bm.frustumCulled = false; group.add(bm);
+  if (fm) group.add(filmRails(course, cf ? railStyle(T.kerb, T) : null));
   return group;
 }
 
@@ -347,7 +352,7 @@ export const AMBIENT = {}; // more themes (city-scenery.js)
 export function buildAmbient(themeKey, quality) {
   const n = quality === 'low' ? 90 : 170, pos = new Float32Array(n * 3), seed = new Float32Array(n);
   for (let i = 0; i < n; i++) { pos[i * 3] = (Math.random() - .5) * 60; pos[i * 3 + 1] = Math.random() * 22 - 4; pos[i * 3 + 2] = (Math.random() - .5) * 60; seed[i] = Math.random() * 6.28; }
-  const cfg = { forest: ['#fff6a8', .5, true, 'float'], village: ['#ffc6d8', .45, false, 'fall'], water: ['#ffffff', .5, false, 'rise'], snow: ['#ffffff', .42, false, 'fall'], sky: ['#fffbd0', .4, true, 'float'], space: ['#d8c8ff', .4, true, 'float'] }[themeKey] || AMBIENT[themeKey];
+  const cfg = { forest: ['#fff3b0', film ? .2 : .5, true, 'float'], village: ['#ffc6d8', .45, false, 'fall'], water: ['#ffffff', .5, false, 'rise'], snow: ['#ffffff', .42, false, 'fall'], sky: ['#fffbd0', .4, true, 'float'], space: ['#d8c8ff', .4, true, 'float'] }[themeKey] || AMBIENT[themeKey];
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   const m = new THREE.PointsMaterial({ color: cfg[0], size: cfg[1], map: glowTexture(), transparent: true, depthWrite: false, blending: cfg[2] ? THREE.AdditiveBlending : THREE.NormalBlending, sizeAttenuation: true, opacity: .9 });
   const pts = new THREE.Points(g, m); pts.frustumCulled = false;
@@ -395,7 +400,7 @@ export function buildProps(course, themeKey, holeNumber) {
   group.add(cg);
   // tee sign: standing board beside the tee, turned toward the starting camera
   const f0 = tr.frameAt(3.2), side = f0.w + .95;
-  const sign = new THREE.Mesh(new G.PlaneGeometry(2.6, 1.3), new THREE.MeshBasicMaterial({ map: labelTexture([{ text: '골프는 열정!', size: 54, y: 62, color: '#ffe9b0' }, { text: 'HOLE ' + holeNumber, size: 92, y: 140, color: '#ffffff', weight: 900 }, { text: 'PAR ' + course.par + ' · ' + course.world.name, size: 34, y: 212, color: '#9fe3ff' }], 512, 256), fog: false, side: THREE.DoubleSide }));
+  const sign = new THREE.Mesh(new G.PlaneGeometry(2.6, 1.3), new THREE.MeshBasicMaterial({ map: film && (themeKey === 'forest' || themeKey.startsWith('cityf_')) ? filmSign(holeNumber, course.par, course.world.name) : labelTexture([{ text: '골프는 열정!', size: 54, y: 62, color: '#ffe9b0' }, { text: 'HOLE ' + holeNumber, size: 92, y: 140, color: '#ffffff', weight: 900 }, { text: 'PAR ' + course.par + ' · ' + course.world.name, size: 34, y: 212, color: '#9fe3ff' }], 512, 256), alphaTest: film ? .4 : 0, fog: false, side: THREE.DoubleSide }));
   const sg = new THREE.Group(); sg.matrixAutoUpdate = false;
   sg.matrix.copy(frameMatrix({ R: f0.R, U: f0.U, T: f0.T }, [f0.P[0] + f0.R[0] * side + f0.U[0] * 1.5, f0.P[1] + f0.R[1] * side + f0.U[1] * 1.5, f0.P[2] + f0.R[2] * side + f0.U[2] * 1.5]));
   sg.matrix.multiply(new THREE.Matrix4().makeRotationY(Math.PI - .3)); sg.matrix.multiply(new THREE.Matrix4().makeScale(.75, .75, .75)); sg.add(sign);
@@ -436,7 +441,7 @@ const HZ_ID = { water: 0, lava: 1, icehole: 2, sand: 3, mud: 4, snow: 5, slick: 
 const HZ_LABEL = { ob: ['OB', '+1타 · 제자리에서 다시', '#ffffff'], water: ['워터 해저드', '+1타 · 들어간 곳 앞에 드롭', '#ffe14d'], lava: ['용암 해저드', '+1타 · 들어간 곳 앞에 드롭', '#ff6a4d'], icehole: ['얼음 구멍', '+1타 · 들어간 곳 앞에 드롭', '#9be3ff'] };
 const HZ_STAKE = { ob: '#ffffff', water: '#ffd21f', lava: '#ff4d3a', icehole: '#ff4d3a' };
 const HZ_FRAG = `
-uniform float t,k,lit;uniform vec2 sz,push;uniform vec3 tint,fogColor;uniform float fogNear,fogFar;varying vec2 vP;varying float vD;
+uniform float t,k,lit,fw;uniform vec2 sz,push;uniform vec3 tint,fogColor;uniform float fogNear,fogFar;varying vec2 vP;varying float vD;
 float h21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
 float fbm(vec2 p){return vn(p)*.55+vn(p*2.1+7.)*.3+vn(p*4.3+3.)*.15;}
@@ -446,7 +451,8 @@ void main(){
   float wob=soft*(.05*sin(atan(p.y,p.x)*5.+sz.x*3.)+.035*sin(atan(p.y,p.x)*9.+1.7));
   vec2 q=abs(p)-(hf-r);float sd=length(max(q,0.))+min(max(q.x,q.y),0.)-r+wob;
   float a=smoothstep(.0,-.05,sd),rim=smoothstep(-.14,-.03,sd);vec3 c=vec3(0.);
-  if(k<.5){float w=sin(p.x*5.+t*1.6)+sin(p.y*4.3-t*1.3)+sin((p.x+p.y)*7.1+t*1.1);c=mix(vec3(.05,.34,.62),vec3(.22,.7,.9),.5+w*.16);c+=smoothstep(2.1,2.75,w)*.5;c=mix(c,vec3(.03,.2,.42),smoothstep(-.5,-1.3,sd)*.55);c=mix(c,vec3(.78,.9,.95),rim*.85);a*=.95;}
+  if(k<.5&&fw>.5){a=smoothstep(.02,-.03,sd);vec2 w=p*2.1+.35*vec2(sin(p.y*2.3+t*.7),cos(p.x*2.1-t*.6));float n1=vn(w*1.5+t*.25),n2=vn(w*1.5-t*.21+9.),ca=pow(1.-abs(n1-n2),14.);float dp=smoothstep(-.1,-1.1,sd);c=mix(vec3(.36,.86,.84),vec3(.07,.47,.80),dp);c=mix(c,vec3(.62,.90,1.),.55*smoothstep(.52,.8,fbm(p*.7+vec2(t*.05,0.))));c+=ca*vec3(.75,.95,.85)*mix(.55,.24,dp);c+=smoothstep(.965,1.,vn(p*13.+vec2(t*.9,-t*.7)))*.9;float fo=sd+.035*sin(t*1.5+vn(p*3.)*6.);c=mix(c,vec3(1.),smoothstep(-.115,-.085,fo)*.92);c=mix(c,vec3(1.),smoothstep(-.235,-.22,fo)*smoothstep(-.185,-.2,fo)*.6);}
+  else if(k<.5){float w=sin(p.x*5.+t*1.6)+sin(p.y*4.3-t*1.3)+sin((p.x+p.y)*7.1+t*1.1);c=mix(vec3(.05,.34,.62),vec3(.22,.7,.9),.5+w*.16);c+=smoothstep(2.1,2.75,w)*.5;c=mix(c,vec3(.03,.2,.42),smoothstep(-.5,-1.3,sd)*.55);c=mix(c,vec3(.78,.9,.95),rim*.85);a*=.95;}
   else if(k<1.5){float f=fbm(p*1.7+vec2(t*.12,-t*.09))+.25*sin(t*1.4+p.x*2.);c=mix(vec3(.28,.03,.01),vec3(1.,.36,.03),smoothstep(.3,.62,f));c=mix(c,vec3(1.,.9,.35),smoothstep(.66,.9,f));c*=1.15;c=mix(c,vec3(.13,.1,.1),rim);}
   else if(k<2.5){float w=sin(p.x*4.+t)+sin(p.y*3.6-t*.8);c=mix(vec3(.02,.1,.22),vec3(.06,.26,.42),.5+w*.2);c+=smoothstep(1.5,1.95,w)*.25;float ice=smoothstep(-.34,-.1,sd);c=mix(c,vec3(.86,.96,1.)*(.86+.14*vn(p*9.)),ice);}
   else if(k<3.5){float g=h21(floor(p*42.))*.1,rk=.05*sin(p.y*16.+sin(p.x*3.)*1.5);c=vec3(.93,.83,.58)+g-.05+rk;c*=mix(1.,.8,smoothstep(-.3,-.02,sd)*.5+smoothstep(-.9,-.2,-sd-1.)*0.);c=mix(c,vec3(.72,.6,.38),rim*.7);}
@@ -478,7 +484,7 @@ export function buildHazards(course, themeKey) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
     const push = h.push || [0, 0];
     const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-      uniforms: { t: { value: 0 }, k: { value: HZ_ID[h.kind] ?? 3 }, lit: { value: lit }, sz: { value: new THREE.Vector2(h.l1 - h.l0, len) }, push: { value: new THREE.Vector2(push[1], push[0]) }, tint: { value: col(tint) }, fogColor: { value: col(T.fog) }, fogNear: { value: T.fogNear }, fogFar: { value: T.fogFar } },
+      uniforms: { fw: { value: film && themeKey === 'forest' ? 1 : 0 }, t: { value: 0 }, k: { value: HZ_ID[h.kind] ?? 3 }, lit: { value: lit }, sz: { value: new THREE.Vector2(h.l1 - h.l0, len) }, push: { value: new THREE.Vector2(push[1], push[0]) }, tint: { value: col(tint) }, fogColor: { value: col(T.fog) }, fogNear: { value: T.fogNear }, fogFar: { value: T.fogFar } },
       vertexShader: 'varying vec2 vP;varying float vD;void main(){vP=uv;vec4 mv=modelViewMatrix*vec4(position,1.);vD=-mv.z;gl_Position=projectionMatrix*mv;}', fragmentShader: HZ_FRAG });
     const m = new THREE.Mesh(g, mat); m.renderOrder = 2; m.frustumCulled = false; group.add(m); mats.push(mat);
     const sc = HZ_STAKE[h.kind];

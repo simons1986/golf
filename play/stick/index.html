@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><link rel="icon" href="data:,"><title>한 홀만 더!</title>
+<style>
+@font-face{font-family:Jua;src:url(../font/jua.woff2)}
+*{box-sizing:border-box;margin:0;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:#59c3d8;font-family:Jua,"Malgun Gothic",sans-serif;color:#fff;touch-action:none;overscroll-behavior:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#hud{position:fixed;top:calc(env(safe-area-inset-top) + 4vh);left:0;right:0;text-align:center;pointer-events:none;text-shadow:0 3px 0 #0b3a4a55}
+#n{font-size:min(23vw,120px);line-height:1;display:inline-block}
+@media(orientation:landscape){#hud{left:5vw;right:auto;min-width:200px}}
+#n.pop{animation:pop .32s}
+@keyframes pop{0%{transform:scale(1)}35%{transform:scale(1.35)}100%{transform:scale(1)}}
+#best{font-size:21px;min-height:28px}#hud.gold #n{color:#ffd84b}
+#where{font-size:23px;margin-top:-30px;opacity:0;transition:opacity .35s}#where.on{opacity:1}
+.say{position:fixed;left:-999px;transform:translate(-50%,-50%);z-index:1;font-size:30px;white-space:nowrap;pointer-events:none;text-shadow:0 3px 0 #0b3a4a88;animation:rise .95s forwards}
+.say.big{font-size:44px;color:#ffe45c}
+@keyframes rise{0%{opacity:0;margin-top:14px;scale:.6}18%{opacity:1;margin-top:0;scale:1.12}30%{scale:1}75%{opacity:1}100%{opacity:0;margin-top:-14px}}
+#tip{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 7vh);text-align:center;font-size:24px;line-height:1.45;pointer-events:none;text-shadow:0 2px 0 #0b3a4a88;transition:opacity .3s}
+#over{position:fixed;inset:0;display:none;text-align:center;background:linear-gradient(#0a2c3ca0,#0a2c3c40 45%,#0a2c3cc0);pointer-events:none;z-index:3;text-shadow:0 3px 0 #0b3a4a88}
+#over.on{display:block;animation:in .18s}
+@keyframes in{from{opacity:0}}
+#over .in{position:absolute;left:0;right:0;top:46%;transform:translateY(-50%);padding:0 16px}
+#over .a{font-size:30px;color:#ffe45c;min-height:40px}#over .b{font-size:min(42vw,24vh,200px);line-height:1}#over.new .b{color:#ffd84b;animation:pop .5s .1s 2}#over .c{font-size:25px;line-height:1.45}#over .e{font-size:22px;margin-top:8px;color:#d9fbff;min-height:30px}
+#over .d{margin-top:22px;font-size:28px;animation:blink 1.1s infinite}
+#over img{position:absolute;bottom:calc(env(safe-area-inset-bottom) + 86px);height:min(25vh,230px);filter:drop-shadow(0 5px 6px #0006);animation:hop 1.1s ease-in-out infinite}#over .m1{left:max(2vw,calc(50% - 330px))}#over .m2{right:max(2vw,calc(50% - 330px));animation-delay:-.5s}
+@keyframes hop{50%{transform:translateY(-7px) rotate(-1.5deg)}}
+#ends{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 22px);display:flex;gap:10px;justify-content:center}#ends .btn{pointer-events:auto}#ends .btn[hidden]{display:none}#over .r{font-size:24px;color:#ffe45c;min-height:32px;margin-top:4px}
+.btn{border:0;border-radius:30px;min-height:54px;padding:0 26px;font:23px Jua,"Malgun Gothic",sans-serif;color:#4a2f1d;background:linear-gradient(#ffe9a8,#ffc352);box-shadow:0 4px 0 #b97f23;white-space:nowrap}.btn:active{translate:0 3px;box-shadow:0 1px 0 #b97f23}
+#sheet{position:fixed;inset:0;z-index:5;display:none;background:#072230fa;text-align:center;padding:calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset-bottom) + 14px);flex-direction:column;align-items:center;justify-content:center;gap:12px;touch-action:auto}#sheet.on{display:flex}#sheet img{max-width:100%;max-height:62vh;border-radius:14px;-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto}#sheet p{font-size:20px;min-height:28px}#sheet div{display:flex;gap:9px;flex-wrap:wrap;justify-content:center}#sheet .btn{font-size:20px;padding:0 19px}#sheet .close{background:#ffffff22;color:#fff;box-shadow:none}
+@media(orientation:landscape) and (max-height:520px){.say{font-size:22px}.say.big{font-size:32px}#over img{height:44vh;bottom:8px}#over .in{top:44%}#over .d{margin-top:6px}#sheet{flex-direction:row}#sheet img{max-height:88vh}}
+@keyframes blink{50%{opacity:.75}}
+#mute,#home{z-index:4}#home{position:fixed;left:12px;top:calc(env(safe-area-inset-top) + 12px);height:48px;padding:0 17px;border:2.5px solid #fff;border-radius:24px;background:#fffaf0;color:#4a2f1d;font:20px Jua,"Malgun Gothic",sans-serif;box-shadow:0 3px 0 #0b3a4a55;white-space:nowrap}#home[hidden]{display:none}@media(orientation:landscape){#home{left:auto;right:72px}}
+#mute{position:fixed;right:12px;top:calc(env(safe-area-inset-top) + 12px);width:48px;height:48px;border:0;border-radius:50%;background:#0b3a4a55;color:#fff;font-size:21px}
+#sheet button:disabled{opacity:.45}</style></head><body>
+<div id="hud"><div id="n">0</div><div id="best"></div><div id="where"></div></div>
+<div id="tip">꾹 눌러 힘을 모으고<br>놓으면 날아갑니다</div>
+<div id="over"><img class="m1" alt=""><img class="m2" alt=""><div class="in"><div class="a"></div><div class="b"></div><div class="c"></div><div class="e"></div><div class="r"></div><div class="d">누르면 바로 다시</div></div><div id="ends"><button id="rank" class="btn" hidden>🏆 순위</button><button id="brag" class="btn">기록 자랑하기</button></div></div>
+<div id="sheet"><img alt="기록 카드"><p></p><div><button class="btn send">보내기</button><button class="btn save">그림 저장</button><button class="btn copy">문구 복사</button><button class="btn close">닫기</button></div></div>
+<button id="mute" aria-label="소리">🔊</button><button id="home" aria-label="게임 고르기로 나가기" hidden>← 나가기</button>
+<script type="module" src="js/game.js"></script></body></html>

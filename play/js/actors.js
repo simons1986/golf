@@ -110,7 +110,7 @@ export function makeBumperMesh(b, themeKey) {
 }
 export function makeSpinnerMesh(sp, themeKey) {
   const g = new G.Group(), arms = new G.Group(); g.add(arms);
-  const sail = { village: ['#8c5a3a', '#f3e4c4'], sky: ['#e9a24d', '#fff3d6'], space: ['#8f6dff', '#7cf7ff'], forest: ['#7a5636', '#cdb28a'], water: ['#9a7a4e', '#ead9b3'], snow: ['#7aa6c0', '#eaf8ff'] }[themeKey] || ['#3d444d', '#6b747e'];
+  const sail = { village: ['#8c5a3a', '#f3e4c4'], sky: ['#e9a24d', '#fff3d6'], space: ['#8f6dff', '#7cf7ff'], forest: ['#7a5636', '#cdb28a'], water: ['#9a7a4e', '#ead9b3'], snow: ['#7aa6c0', '#eaf8ff'] }[themeKey] || (themeKey.startsWith('cityf_') ? ['#ffc22e', '#fff6e0'] : ['#3d444d', '#6b747e']);
   for (let k = 0; k < sp.arms; k++) {
     const arm = new G.Group(); arm.rotation.y = k * Math.PI * 2 / sp.arms;
     const beam = new G.Mesh(new G.BoxGeometry(sp.thick * 2, sp.h, sp.len), themeKey === 'space' ? new G.MeshBasicMaterial({ color: sail[1] }) : lam(sail[0])); beam.position.set(0, sp.h / 2, sp.len / 2); beam.castShadow = true; arm.add(beam);

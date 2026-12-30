@@ -12,7 +12,7 @@ export const LEVELS = {
 };
 const REDUCED = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
 export class Celebration {
-  constructor(stage) { this.stage = stage; this.run = null; this.el = document.createElement('div'); this.el.className = 'celebrate'; this.el.hidden = true; this.cv = document.createElement('canvas'); this.txt = document.createElement('div'); this.txt.className = 'celText'; this.el.append(this.cv, this.txt); stage.appendChild(this.el); for (const k of ['pointerdown', 'pointerup']) this.el.addEventListener(k, e => e.stopPropagation());
+  constructor(stage) { this.stage = stage; this.run = null; this.el = document.createElement('div'); this.el.className = 'celebrate'; this.el.hidden = true; this.cv = document.createElement('canvas'); this.txt = document.createElement('div'); this.txt.className = 'celText'; this.el.append(this.cv, this.txt); stage.appendChild(this.el); for (const k of ['resize', 'scroll']) addEventListener(k, () => { if (this.run) this.place(); }, { passive: true }); for (const k of ['pointerdown', 'pointerup']) this.el.addEventListener(k, e => e.stopPropagation());
     // skip on the finished click, not on touch-down: otherwise the same finger would also press the button of the card that appears
     this.el.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); if (performance.now() - this.t0 > 350) this.skip(); }); }
   get playing() { return !!this.run; }
@@ -22,10 +22,13 @@ export class Celebration {
     // the hole-in-one fills the whole window, the others stay inside the game picture
     this.el.className = 'celebrate ' + level + (L.full ? ' full' : ''); this.el.hidden = false; const r = this.el.getBoundingClientRect(), d = Math.min(1.5, devicePixelRatio || 1); this.W = r.width; this.H = r.height; this.cv.width = r.width * d; this.cv.height = r.height * d; this.g = this.cv.getContext('2d'); this.d = d;
     this.txt.innerHTML = (L.title || title ? '<b style="--c:' + (L.color || '#fff') + '">' + (title || L.title) + '</b>' : '') + (sub ? '<span>' + sub + '</span>' : '') + '<small>화면을 누르면 건너뜁니다</small>';
+    this.place();
     if (L.stars) this.S = Array.from({ length: this.light ? 24 : 60 }, () => [rnd(0, this.W), rnd(0, this.H * .7), rnd(1.5, 4.5), rnd(0, 6)]); else this.S = [];
     const n = (L.confetti || 0) * (this.light ? .45 : 1); if (L.burst || L.full) for (const s of [0, 1]) this.cannon(s, n * .3); for (let i = 0; i < n * (L.burst ? .4 : .7); i++) this.P.push(this.paper(rnd(0, this.W), rnd(-this.H * .9, -10), rnd(-20, 20), rnd(60, 150)));
     this.raf = requestAnimationFrame(() => this.tick());
   }
+  // a window-wide celebration still keeps its words inside the visible part of the game picture, clear of the power bar below it
+  place() { const t = this.txt.style; if (!this.L.full) { t.left = t.right = t.bottom = ''; return; } const r = this.stage.getBoundingClientRect(), H = innerHeight, foot = Math.min(r.bottom, H); t.left = r.left + 'px'; t.right = innerWidth - r.right + 'px'; t.bottom = H - foot + Math.max(10, (foot - Math.max(0, r.top)) * .05) + 'px'; }
   paper(x, y, vx, vy) { return { x, y, vx, vy, w: rnd(5, 10), h: rnd(8, 15), a: rnd(0, 6), va: rnd(-7, 7), c: pickOf(this.L.cols || ['#fff']) }; }
   cannon(side, n) { for (let i = 0; i < n; i++) { const a = rnd(.9, 1.45), v = rnd(280, 720); this.P.push(this.paper(side ? this.W : 0, this.H * .8, Math.cos(a) * v * (side ? -1 : 1), -Math.sin(a) * v)); } }
   shell(x, y) { const k = this.light ? .5 : 1, big = this.L.big ? 1.35 : 1, c = this.L.gold ? '#ffd54a' : pickOf(this.L.cols), c2 = this.L.gold ? '#fff6c8' : pickOf(this.L.cols), n = 46 * k * big; for (let i = 0; i < n; i++) { const a = i / n * TAU, v = (i % 3 ? 190 : 110) * big * rnd(.85, 1.1); this.F.push({ x, y, px: x, py: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, L: rnd(.8, 1.4), c: i % 3 ? c : c2 }); } this.onBoom?.(); }

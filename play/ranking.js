@@ -1,23 +1,26 @@
 (()=>{
 'use strict';
 const R=id=>document.getElementById(id);
-const bgm=R('bgm'),musicSelect=R('musicSelect'),tracks=['band','band-hiphop','band-trap','auto','snow-lounge','clubhouse-groove','northern-lights','snow-slide','sky-drift','star-orbit','off'];
+const bgm=R('bgm'),musicSelect=R('musicSelect'),tracks=['band','band-hiphop','band-trap','auto','snow-lounge','clubhouse-groove','northern-lights','snow-slide','sky-drift','star-orbit','summit-drive','pinpoint-lagoon','off'];
 let musicStarted=false,musicMuted=false,rankingOpen=false,savedRank=null,rankLoading=false;
-let selected='band',worldTrack='snow-lounge';
+let selected='auto',worldTrack='snow-lounge';
 // 'band' follows the world; 'band-hiphop' and 'band-trap' keep one style for the whole round
 const isBand=v=>v==='band'||v==='band-hiphop'||v==='band-trap',bandMode=v=>v==='band-hiphop'?'hiphop':v==='band-trap'?'trap':'auto';
 const GB=()=>window.GolfBand;
 let myList=[],myIndex=0;const isMy=v=>typeof v==='string'&&v.startsWith('my:');
 // file to play for the current choice: recorded world music, one named track, or the user's own music (public/music/my)
-function srcFor(v){if(isMy(v)){if(v!=='my:all')myIndex=Math.max(0,Math.min(myList.length-1,(+v.slice(3)||1)-1));return songSrc(myList[myIndex])}return './music/'+(v==='auto'?worldTrack:v)+'.mp3'}
+function srcFor(v){if(isMy(v)){if(v!=='my:all')myIndex=Math.max(0,Math.min(myList.length-1,(+v.slice(3)||1)-1));return songSrc(myList[myIndex])}return recording(v==='auto'?worldTrack:v)}
+// the eight recorded pieces (public/music/studio, same names as before plus two new ones). Should one not load, the older short recording plays
+const recording=key=>'./music/studio/'+key+'.mp3',older={'summit-drive':'snow-slide','pinpoint-lagoon':'northern-lights'};
+bgm.addEventListener('error',()=>{const m=/studio\/([\w-]+)\.mp3/.exec(bgm.getAttribute('src')||'');if(!m)return;bgm.src='./music/'+(older[m[1]]||m[1])+'.mp3';if(musicStarted)startMusic()});
 const songSrc=m=>!m?'':m.url||'./music/my/'+m.file;
 // volume from the sound settings. iPhones ignore audio.volume, so there the sound goes through a WebAudio gain instead
-let volMul=1,iosGain=null;const baseVol=()=>isMy(selected)?.45:.28;
+let volMul=1,iosGain=null;const baseVol=()=>isMy(selected)?.45:.22;
 function applyVol(){const v=Math.max(0,Math.min(1,baseVol()*volMul));bgm.volume=v;if(iosGain)iosGain.gain.value=v;else if(Math.abs(bgm.volume-v)>.02)routeIOS()}
 function routeIOS(){const c=GB()?.sfx?.ctx;if(iosGain||!c||c.state!=='running')return;try{const s=c.createMediaElementSource(bgm);iosGain=c.createGain();iosGain.gain.value=Math.min(1,baseVol()*volMul);s.connect(iosGain);iosGain.connect(GB().sfx.master)}catch{}}
 function setMusicVolume(m){volMul=m;applyVol()}
 function setSrc(){const u=srcFor(selected);bgm.loop=selected!=='my:all'||myList.length<2;applyVol();if(u)bgm.src=u;else bgm.removeAttribute('src')}
-try{let pref=localStorage.getItem('golfAdvMusic');if(tracks.includes(pref)||isMy(pref))selected=pref;musicMuted=localStorage.getItem('winterPuttMute')==='1'}catch{}
+try{let pref=localStorage.getItem('golfAdvMusic');if(pref==='band'&&!localStorage.getItem('golfStudioV1')){pref='auto';localStorage.setItem('golfAdvMusic',pref)}localStorage.setItem('golfStudioV1','1');if(tracks.includes(pref)||isMy(pref))selected=pref;musicMuted=localStorage.getItem('winterPuttMute')==='1'}catch{}
 musicSelect.value=selected;
 applyVol();
 if(selected!=='off'&&!isBand(selected)&&!isMy(selected))setSrc();
@@ -38,36 +41,45 @@ async function addSongs(files){const bad=[],n0=myList.length;let kept=true,n=0;f
   let r;try{r={title,blob:new Blob([await f.arrayBuffer()],{type:f.type})}}catch{bad.push(title+': 파일을 읽지 못했어요');continue}const s=toSong(r);if(!await playable(s.url)){URL.revokeObjectURL(s.url);bad.push(title+': 이 기기에서 틀 수 없는 파일이에요 (mp3나 m4a로 넣어 주세요)');continue}
   try{s.id=await inDb('readwrite',o=>o.add(r))}catch{kept=false}deviceSongs.push(s);myList.push(s);n++}
  if(n){songMenu();choose('my:all');myIndex=n0;setSrc();if(musicStarted)startMusic()}return{added:n,bad,kept}}
-async function removeSong(s){const i=myList.indexOf(s);if(i<0)return;const was=isMy(selected)?selected:'';myList.splice(i,1);deviceSongs=deviceSongs.filter(x=>x!==s);try{if(s.id!=null)await inDb('readwrite',o=>o.delete(s.id))}catch{}if(was){myIndex=0;songMenu();choose(myList.length?'my:all':'band')}else songMenu();URL.revokeObjectURL(s.url)}
+async function removeSong(s){const i=myList.indexOf(s);if(i<0)return;const was=isMy(selected)?selected:'';myList.splice(i,1);deviceSongs=deviceSongs.filter(x=>x!==s);try{if(s.id!=null)await inDb('readwrite',o=>o.delete(s.id))}catch{}if(was){myIndex=0;songMenu();choose(myList.length?'my:all':'auto')}else songMenu();URL.revokeObjectURL(s.url)}
 // the songs the build found in public/music/my come first in the list, then the ones from this device
 Promise.all([fetch('./music/my/list.json',{cache:'no-store'}).then(r=>r.ok?r.json():[]).catch(()=>[]),inDb('readonly',o=>o.getAll()).catch(()=>[])]).then(([list,own])=>{deviceSongs=[...own.map(toSong),...deviceSongs];myList=[...(Array.isArray(list)?list:[]),...deviceSongs];
- if(!myList.length){if(isMy(selected)){selected='band';musicSelect.value=selected;if(musicStarted)startMusic()}return}
+ if(!myList.length){if(isMy(selected)){selected='auto';musicSelect.value=selected;setSrc();if(musicStarted)startMusic()}return}
  let stored=null;try{stored=localStorage.getItem('golfAdvMusic')}catch{}songMenu();
- if(!stored||(isMy(stored)&&(stored==='my:all'||+stored.slice(3)<=myList.length))){selected=stored||'my:all';musicSelect.value=selected;GB()?.stop(.1);setSrc();if(musicStarted)startMusic()}else if(isMy(selected)){selected='band';musicSelect.value=selected}
+ if(!stored||(isMy(stored)&&(stored==='my:all'||+stored.slice(3)<=myList.length))){selected=stored||'my:all';musicSelect.value=selected;GB()?.stop(.1);setSrc();if(musicStarted)startMusic()}else if(isMy(selected)){selected='auto';musicSelect.value=selected;setSrc()}
 }).catch(()=>{});
 function startMusic(){musicStarted=true;applyVol();if(musicMuted||selected==='off'||document.hidden)return;if(isBand(selected)){GB()?.setMode(bandMode(selected));GB()?.start();return}try{const playing=bgm.play();playing?.catch(()=>{});}catch{}}
 function setMusicMuted(value){musicMuted=!!value;if(musicMuted){bgm.pause();GB()?.stop(.15)}else if(musicStarted)startMusic()}
 musicSelect.addEventListener('change',()=>{if(musicSelect.value==='add'){musicSelect.value=selected;window.GolfMyMusic?.();return}const was=selected;selected=musicSelect.value;try{localStorage.setItem('golfAdvMusic',selected)}catch{}bgm.pause();if(isBand(selected)){bgm.removeAttribute('src');if(isBand(was)&&GB()?.on){GB().setMode(bandMode(selected));return}startMusic();return}GB()?.stop(.15);if(selected==='off'){bgm.removeAttribute('src');return}setSrc();startMusic()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){bgm.pause();GB()?.suspend()}else if(musicStarted)startMusic()});
-function selectWorldMusic(track){if(worldTrack===track)return;worldTrack=track;if(selected==='auto'){bgm.pause();bgm.src='./music/'+worldTrack+'.mp3';if(musicStarted)startMusic()}}
+function selectWorldMusic(track){if(worldTrack===track)return;worldTrack=track;if(selected==='auto'){bgm.pause();bgm.src=recording(worldTrack);if(musicStarted)startMusic()}}
 function isRankingOpen(){return rankingOpen}
 function setRankOpen(value){rankingOpen=value;if(value){R('rankDialog').showModal();refreshLeaderboard()}else if(R('rankDialog').open){R('rankDialog').close()}}
-R('rankButton').onclick=()=>{if(typeof phase!=='undefined'&&phase==='rolling')return;setRankOpen(true)};
+R('rankButton').onclick=()=>{if(typeof phase!=='undefined'&&phase==='rolling')return;if(tab==='stick')setTab('adventure');setRankOpen(true)};
 R('rankClose').onclick=()=>setRankOpen(false);R('rankDone').onclick=()=>setRankOpen(false);R('rankDialog').addEventListener('close',()=>{rankingOpen=false});
 R('rankRefresh').onclick=refreshLeaderboard;
 // three boards, never mixed: ADVENTURE (the first 18 holes, as before), CITY, and 36 holes in one go
-let tab='adventure';const TABS=[...document.querySelectorAll('.rankTabs button')];
-function setTab(id){tab=id;for(const b of TABS)b.setAttribute('aria-selected',b.dataset.course===id)}
+let tab='adventure';const TABS=[...document.querySelectorAll('#courseTabs button')];
+function setTab(id){tab=id;const one=id==='stick';R('courseTabs').hidden=one;R('rankNote').textContent=one?'새 최고 기록이 나오면 저절로 올라갑니다':'닉네임별 기기 최고 기록 · 시간 초과 시에도 등록 가능';R('rankTitle').textContent=one?'🏆 한 홀만 더!':'🏆 코스별 순위';for(const b of TABS)b.setAttribute('aria-selected',b.dataset.course===id)}
 for(const b of TABS)b.onclick=()=>{setTab(b.dataset.course);refreshLeaderboard()};
+// the one-finger game has a window of its own: its board never stands among the course tabs
 function openRanking(id){if(id)setTab(id);setRankOpen(true)}
 async function board(id){const res=await golfApi('/api/leaderboard'+(id==='adventure'?'':'?course='+id),{cache:'no-store'}),data=await res.json();if(!res.ok)throw new Error(data.error||'순위를 불러오지 못했습니다.');return data}
 const clockText=ms=>{if(!Number.isFinite(ms)||ms<=0)return '–';const s=Math.round(ms/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
 // strokes over par on the holes that were finished ('–' for records from before this was sent)
 function overText(id,e){const p=window.GolfPars?.[id],st=id==='adventure'?e.strokes:e.total;if(!p||!Number.isFinite(st)||!e.cleared)return '–';const d=st-p.slice(0,e.cleared).reduce((a,b)=>a+b,0);return d===0?'E':d>0?'+'+d:String(d)}
 function rowCell(parent,tag,text,css){const e=document.createElement(tag);e.textContent=text;if(css)e.className=css;parent.appendChild(e);return e}
-async function refreshLeaderboard(){if(rankLoading)return;rankLoading=true;const id=tab,list=R('rankList');list.replaceChildren();rowCell(list,'div','순위를 불러오는 중…','rankEmpty');
+// the board of «붙이면 계속»: place, name, how many in a row
+function stickRows(list,data){R('rankSummary').textContent='멀리 간 순서 · '+data.count+'명';
+ if(!data.entries.length){rowCell(list,'div','아직 등록된 기록이 없습니다. 첫 번째 챔피언에 도전하세요!','rankEmpty');return}
+ let sent={};try{sent=JSON.parse(localStorage.getItem('stick.sent.v1')||'{}')||{}}catch{}const me=getNickname(),head=rowCell(list,'div','','rankRow three head');['순위','닉네임','기록'].forEach(t=>rowCell(head,'span',t));
+ for(const e of data.entries){const row=rowCell(list,'div','','rankRow three'+(e.rank<=3?' podium':'')+(me&&e.nickname===me&&e.best===sent[me]?' me':''));rowCell(row,'b',e.rank<=3?['🥇','🥈','🥉'][e.rank-1]:String(e.rank));rowCell(row,'span',e.nickname,'name');rowCell(row,'span',e.best+'홀','total')}}
+// a run is sent by itself when it is this name's longest so far; nothing is asked and nothing waits for it
+async function sendStick(nickname,best,playMs){const res=await golfApi('/api/leaderboard',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nickname,deviceId:getDeviceId(),course:'stick',best,playMs})}),data=await res.json();if(!res.ok)throw Object.assign(new Error(data.error||'저장되지 않았습니다.'),{status:res.status});return data}
+async function refreshLeaderboard(){if(rankLoading)return;rankLoading=true;const id=tab,list=R('rankList');list.replaceChildren();R('rankSummary').textContent='';R('rankMe').hidden=true;rowCell(list,'div','순위를 불러오는 중…','rankEmpty');
  {const m=window.GolfMine?.(id)||'';R('rankMine').hidden=!m;R('rankMine').innerHTML=m}
  try{const data=await board(id);if(id!==tab)return;
+  if(id==='stick'){list.replaceChildren();stickRows(list,data);return}
   R('rankSummary').textContent=(id==='full'?'36홀을 이어서 친 기록만 · ':'')+'통과 홀 수, 타수'+(id==='adventure'?'':', 플레이 시간')+' 순 · '+data.count+'개 기록';
   list.replaceChildren();
   if(!data.entries.length){rowCell(list,'div','아직 등록된 기록이 없습니다. 첫 번째 챔피언에 도전하세요!','rankEmpty')}
@@ -100,5 +112,5 @@ function attachRoundForm(record){
  };
 }
 
-window.WinterExtras = Object.freeze({startMusic,setMusicMuted,isRankingOpen,attachRoundForm,selectWorldMusic,setMusicVolume,getNickname,saveNickname,cleanNickname,NICK_BAD,board,openRanking,mySongs:()=>deviceSongs.slice(),addSongs,removeSong});
+window.WinterExtras = Object.freeze({startMusic,setMusicMuted,isRankingOpen,attachRoundForm,selectWorldMusic,setMusicVolume,getNickname,saveNickname,cleanNickname,NICK_BAD,board,openRanking,sendStick,mySongs:()=>deviceSongs.slice(),addSongs,removeSong});
 })();

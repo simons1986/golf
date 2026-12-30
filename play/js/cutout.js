@@ -21,7 +21,7 @@ function tagTex(who) {
   q.fillStyle = ink; q.textAlign = 'center'; const m = q.measureText(name); q.fillText(name, 160, 65 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2); const t = new G.CanvasTexture(c); t.premultiplyAlpha = true; t.generateMipmaps = true; t.minFilter = G.LinearMipmapLinearFilter; t.anisotropy = 4; return tags[who] = t;
 }
 const file = (who, pic) => pic === 'idle' ? who : who + '_' + pic;
-export const loadPoses = () => { for (const w in FIG) for (const n in FIG[w].pics) picture(file(w, n)); };
+export const loadPoses = () => { for (const w in FIG) for (const n in FIG[w].pics) picture(file(w, n)); (async () => { for (const n of SOLID) { solid(n); await coming[n]; } })(); }; // shapes one after another, the two everyday ones first
 const tex = {}, loader = {}; // shared for the whole game: loaded once, never disposed with a hole
 export function picture(name) {
   if (tex[name]) return tex[name]; const t = tex[name] = new G.Texture(); t.premultiplyAlpha = true; t.generateMipmaps = true; t.minFilter = G.LinearMipmapLinearFilter; t.magFilter = G.LinearFilter; t.anisotropy = 4;
@@ -44,7 +44,7 @@ if(uSkirt>0.){float k=smoothstep(uBelt+5.,uBelt+165.,p.y)*(1.-smoothstep(uBelt+1
 vec2 w=vec2(q.x-uO.x,uO.y-q.y);w.x+=uLean*w.y;w*=uSc;w.x*=uSp;
 gl_Position=projectionMatrix*modelViewMatrix*vec4(w*${S.toFixed(5)},0.,1.);}`;
 const FRAG = `
-uniform sampler2D map;uniform vec2 uSize;uniform vec4 uE1,uE2,uM;uniform vec3 uF1,uF2,uM2,uTint,uLip;uniform float uBlink,uWink,uWide,uOpen,uFade,uSp;uniform sampler2D uTag;uniform vec4 uTg;varying vec2 vP;
+uniform sampler2D map;uniform vec2 uSize;uniform vec4 uE1,uE2,uM;uniform vec3 uF1,uF2,uM2,uTint,uLip;uniform float uBlink,uWink,uWide,uOpen,uFade,uSp;uniform sampler2D uTag;uniform vec4 uTg;uniform vec3 uRim;varying vec2 vP;
 vec2 tg(vec2 d){float c=cos(uTg.z),s=sin(uTg.z);vec2 l=vec2(c*d.x+s*d.y,-s*d.x+c*d.y)/uTg.w;return vec2(l.x*(uSp<0.?-1.:1.),-l.y/.425);}
 vec2 lid(vec2 p,vec4 e,vec3 f,float o){vec2 d=p-e.xy;float c=cos(e.z),s=sin(e.z);vec2 l=vec2(c*d.x+s*d.y,-s*d.x+c*d.y);float u=l.x/e.w;if(abs(u)>=1.)return p;float k=1.-u*u,L=f.x*k,top=L-9.*sqrt(k),dn=(f.z-f.x-f.y*.4)*k*o,v=l.y;
 if(v>top&&v<L+dn+f.y){v=v<L+dn?top+(v-top)*(L-top)/(L+dn-top):v-dn;l.y=v;return e.xy+vec2(c*l.x-s*l.y,s*l.x+c*l.y);}return p;}
@@ -54,7 +54,23 @@ if(v>0.&&v<uM2.y+20.){if(v<o){float e=min(v,o-v);in1=smoothstep(0.,1.2,e);ink=uL
 else{float q=mix(o,oo,smoothstep(0.,8.,v-o));p.y-=q*(1.-smoothstep(uM2.y*.35,uM2.y+18.,v));}}}}
 p=lid(p,uE1,uF1,max(uBlink,uWink));p=lid(p,uE2,uF2,uBlink);
 vec2 iv=vec2(1.,-1.)/uSize;vec4 t=textureGrad(map,vec2(p.x,uSize.y-p.y)/uSize,dFdx(vP)*iv,dFdy(vP)*iv);t.rgb=mix(t.rgb,ink*t.a,in1);
-vec2 g=tg(vP-uTg.xy)+.5,gx=tg(dFdx(vP)),gy=tg(dFdy(vP));if(g.x>0.&&g.x<1.&&g.y>0.&&g.y<1.){vec4 b=textureGrad(uTag,g,gx,gy);t=b+t*(1.-b.a);}t*=uFade;if(t.a<.02)discard;gl_FragColor=vec4(t.rgb*uTint,t.a);}`;
+vec2 g=tg(vP-uTg.xy)+.5,gx=tg(dFdx(vP)),gy=tg(dFdy(vP));if(g.x>0.&&g.x<1.&&g.y>0.&&g.y<1.){vec4 b=textureGrad(uTag,g,gx,gy);t=b+t*(1.-b.a);}t*=uFade;if(t.a<.02)discard;
+if(uRim.z>0.){vec2 o=uRim.xy/uSize,u=vec2(p.x,uSize.y-p.y)/uSize;vec2 gx2=dFdx(vP)*iv,gy2=dFdy(vP)*iv;float e=1.-.5*(textureGrad(map,u+o*7.,gx2,gy2).a+textureGrad(map,u+o*15.,gx2,gy2).a);float d=1.-.5*(textureGrad(map,u-o*10.,gx2,gy2).a+textureGrad(map,u-o*26.,gx2,gy2).a),y=p.y/uSize.y;vec3 c=t.rgb/max(t.a,.01);c=c*mix(vec3(1.06,1.04,.98),vec3(.86,.93,.90),smoothstep(.35,1.,y));c*=1.-.16*d*vec3(1.,.85,.6);c+=vec3(1.,.86,.52)*e*uRim.z;t.rgb=min(c,vec3(1.))*t.a;}gl_FragColor=vec4(t.rgb*uTint,t.a);}`;
+
+// ---- solid figures: real shapes made from the same pictures (tools/char3d). The side the picture shows is painted with the picture itself, so face, blinking and talking stay as drawn; the rest has its own colours.
+const SOLID = new Set([...Object.keys(FIG), ...Object.keys(FIG).flatMap(w => Object.keys(FIG[w].pics).map(n => file(w, n)))]), solids = {}, tries = {}, coming = {}, NAT = { chacha: -.3, kkae: -.25 };
+export const setSolids = l => { for (const n of l) SOLID.add(n); };
+const again = name => { tries[name] = (tries[name] || 0) + 1; if (tries[name] < 4) setTimeout(() => { delete solids[name]; }, 6000 * tries[name]); }; // a lost connection: the flat picture stays and the shape is asked for again later
+function solid(name) {
+  if (name in solids || !SOLID.has(name)) return solids[name] || null; solids[name] = null;
+  coming[name] = fetch('./char/3d/' + name + '.bin').then(r => r.ok ? r.arrayBuffer() : null).then(b => { if (!b) return again(name); const h = new Uint32Array(b, 0, 2), nv = h[0], nt = h[1], g = new G.BufferGeometry(); let o = 8; const p = new Int16Array(b, o, nv * 3), pos = new Float32Array(nv * 3); for (let i = 0; i < pos.length; i++) pos[i] = p[i] / 12000; o += nv * 6; const n8 = new Int8Array(b, o, nv * 3), nor = new Float32Array(nv * 3); for (let i = 0; i < nor.length; i++) nor[i] = n8[i] / 127; o += nv * 3; const c = new Uint8Array(b, o, nv * 4), ci = new Float32Array(nv * 4); for (let i = 0; i < ci.length; i++) ci[i] = c[i] / 255; o += nv * 4; o += o & 1; const idx = new Uint16Array(b, o, nt * 3);
+    g.setAttribute('position', new G.BufferAttribute(pos, 3)); g.setAttribute('normal', new G.BufferAttribute(nor, 3)); g.setAttribute('fill', new G.BufferAttribute(ci, 4)); g.setIndex(new G.BufferAttribute(new Uint16Array(idx), 1)); g.computeBoundingSphere(); g.boundingSphere.radius *= 1.3; g.userData.shared = true; solids[name] = g; }).catch(() => again(name)); return null;
+}
+const VERT3 = VERT.replace('varying vec2 vP;', 'uniform float uYaw;attribute vec4 fill;varying vec2 vP;varying vec3 vN,vV;varying vec4 vC;').replace('vec2 p=position.xy*uSize;', `vec2 p=vec2(position.x/${S.toFixed(5)}+uO.x,uO.y-position.y/${S.toFixed(5)});float z=position.z/${S.toFixed(5)};vec3 nn=normal;vC=fill;`)
+  .replace('float a=uHead*hd', 'float yw=uYaw*hd,yc=cos(yw),ys=sin(yw);{float rx=q.x-uPivot.x;q.x=uPivot.x+rx*yc+z*ys;z=-rx*ys+z*yc;nn.xz=vec2(nn.x*yc+nn.z*ys,-nn.x*ys+nn.z*yc);}float a=uHead*hd')
+  .replace(/gl_Position=[^;]*;}$/, `vec4 wp=modelMatrix*vec4(w*${S.toFixed(5)},z*uSc.x*${S.toFixed(5)},1.);vN=normalize(mat3(modelMatrix)*nn);vV=cameraPosition-wp.xyz;gl_Position=projectionMatrix*viewMatrix*wp;}`);
+const FRAG3 = 'varying vec3 vN,vV;varying vec4 vC;uniform vec3 uSun,uSky,uKey;\n' + FRAG.slice(0, FRAG.indexOf('t*=uFade;')) + `vec3 pc=t.rgb/max(t.a,.02),c=mix(vC.rgb,pc,vC.a*smoothstep(.55,.95,t.a));
+vec3 N=normalize(vN),V=normalize(vV);float l=dot(N,uSun),d=smoothstep(-.35,.85,l),up=.5+.5*N.y;c*=mix(uSky*mix(.80,1.04,up),uKey,d);float r=pow(1.-max(0.,dot(N,V)),3.);c+=uKey*vec3(1.,.88,.62)*r*.42*smoothstep(-.2,.7,l);c+=vec3(.55,.72,.95)*r*.10;gl_FragColor=vec4(min(c,vec3(1.))*uTint,1.);}`;
 
 // ---- what each reaction looks like. hop = height (m) / rate, wig = side to side lean, hs = head shake (size, speed), nod, sq = squash, eye = shut | wide | wink, m = mouth, e = emoji beside the head
 // pic = which picture; pic2 = the picture between two jumps
@@ -79,9 +95,11 @@ let blob = null; function blobTex() { if (blob) return blob; const c = document.
 export function makeCutout(who, o = {}) {
   const f = FIG[who], P = POSES[who], root = new G.Group(), fig = new G.Group(); root.add(fig);
   const u = { map: { value: picture(who) }, uSize: { value: new G.Vector2(f.w, f.h) }, uO: { value: new G.Vector2(f.ox, f.oy) }, uPivot: { value: new G.Vector2(...f.pivot) }, uNeck: { value: new G.Vector2(...f.neck) }, uSc: { value: new G.Vector2(1, 1) }, uT: { value: 0 }, uHead: { value: 0 }, uNod: { value: 0 }, uBr: { value: 0 }, uLean: { value: 0 }, uHair: { value: 0 }, uHR: { value: new G.Vector2() }, uHX: { value: new G.Vector2() }, uHY: { value: vec4([0, 1, 2, 3]) }, uHairA: { value: 1 }, uSkirt: { value: f.skirt }, uBelt: { value: f.belt }, uCx: { value: f.cx }, uSp: { value: 1 },
-    uE1: { value: vec4(f.eyes[0]) }, uE2: { value: vec4(f.eyes[1]) }, uF1: { value: new G.Vector3(...f.eyes[0].slice(4)) }, uF2: { value: new G.Vector3(...f.eyes[1].slice(4)) }, uM: { value: vec4(f.mouth) }, uM2: { value: new G.Vector3(f.mouth[4], f.mouth[5], 0) }, uTint: { value: new G.Color(1, 1, 1) }, uLip: { value: rgb(f.lip) }, uBlink: { value: 0 }, uWink: { value: 0 }, uWide: { value: 0 }, uOpen: { value: 0 }, uFade: { value: 1 }, uTag: { value: tagTex(who) }, uTg: { value: vec4(TAG[who].idle) } };
+    uE1: { value: vec4(f.eyes[0]) }, uE2: { value: vec4(f.eyes[1]) }, uF1: { value: new G.Vector3(...f.eyes[0].slice(4)) }, uF2: { value: new G.Vector3(...f.eyes[1].slice(4)) }, uM: { value: vec4(f.mouth) }, uM2: { value: new G.Vector3(f.mouth[4], f.mouth[5], 0) }, uTint: { value: new G.Color(1, 1, 1) }, uLip: { value: rgb(f.lip) }, uBlink: { value: 0 }, uWink: { value: 0 }, uWide: { value: 0 }, uOpen: { value: 0 }, uFade: { value: 1 }, uRim: { value: new G.Vector3() }, uTag: { value: tagTex(who) }, uTg: { value: vec4(TAG[who].idle) } };
   const geo = new G.PlaneGeometry(1, 1, 26, 52), pa = geo.attributes.position; for (let i = 0; i < pa.count; i++) pa.setXY(i, pa.getX(i) + .5, .5 - pa.getY(i));
   const mat = new G.ShaderMaterial({ uniforms: u, vertexShader: VERT, fragmentShader: FRAG, transparent: true, premultipliedAlpha: true, side: G.DoubleSide, depthWrite: true }), card = new G.Mesh(geo, mat); card.frustumCulled = false; card.renderOrder = 2; fig.add(card);
+  Object.assign(u, { uYaw: { value: 0 }, uSun: { value: new G.Vector3(.5, .7, .4).normalize() }, uSky: { value: new G.Color(.80, .87, 1) }, uKey: { value: new G.Color(1.13, 1.09, 1.0) } }); let body = null; // the solid figure, shown as soon as its shape has arrived
+  const useSolid = () => { const g = o.flat ? null : solid(file(who, pic)); if (g && !body) { body = new G.Mesh(g, new G.ShaderMaterial({ uniforms: u, vertexShader: VERT3, fragmentShader: FRAG3, side: G.DoubleSide })); body.castShadow = true; body.customDepthMaterial = new G.ShaderMaterial({ uniforms: u, vertexShader: VERT3, fragmentShader: 'void main(){gl_FragColor=vec4(1.);}', side: G.DoubleSide }); fig.add(body); } if (body) { body.visible = !!g; if (g) body.geometry = g; } card.visible = !g; return !!g; };
   const spr = new G.Sprite(new G.SpriteMaterial({ map: emoji('✨'), transparent: true, depthWrite: false })); spr.visible = false; spr.renderOrder = 3; fig.add(spr);
   const sh = new G.Mesh(new G.PlaneGeometry(1.15, .62), new G.MeshBasicMaterial({ map: blobTex(), transparent: true, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sh.position.y = .012; sh.renderOrder = 1; const shG = new G.Group(); shG.add(sh); root.add(shG); if (o.flat) shG.visible = false;
   const stand = new G.Group(); root.add(stand); if (!o.flat) { stand.add(new G.Mesh(new G.CylinderGeometry(.6, .54, .1, 28), new G.MeshLambertMaterial({ color: '#58a85c' }))); stand.children[0].position.y = -.055; const rim = new G.Mesh(new G.TorusGeometry(.6, .02, 6, 36), new G.MeshLambertMaterial({ color: '#d9a93a', emissive: '#5c4310' })); rim.rotation.x = Math.PI / 2; rim.position.y = -.012; stand.add(rim); stand.traverse(m => { m.receiveShadow = true; }); }
@@ -100,17 +118,28 @@ export function makeCutout(who, o = {}) {
     pose(name, sec = 2.6, t = st.now) { const n = P[name] ? name : 'idle'; st.pose = n; st.t0 = t; st.until = t + sec; st.talk = t + Math.min(sec, 2); const e = P[n].e; spr.visible = false; if (e) { spr.material.map = emoji(e); spr.material.needsUpdate = true; st.e = e; } else st.e = null; },
     say(sec = 1) { st.talk = Math.max(st.talk, st.now + sec); },
     place(pos, U) { root.position.set(pos[0], pos[1], pos[2]); st.U.set(U[0], U[1], U[2]).normalize(); st.pop = 1; },
-    face(p) { st.look.set(p[0], p[1], p[2]); }, tint(c) { u.uTint.value.set(c); u.uTint.value.convertLinearToSRGB?.(); },
+    face(p) { st.look.set(p[0], p[1], p[2]); }, sunAt(d) { st.sun = new G.Vector3(...d).normalize(); }, tint(c) { u.uTint.value.set(c); u.uTint.value.convertLinearToSRGB?.(); },
     dispose() { },
+    // film look: light from the sun of the scene on the edges, a grassy mound instead of the disc, a real shadow
+    film(sun, mound) {
+      st.sun = new G.Vector3(...sun).normalize(); for (const c of [...stand.children]) { stand.remove(c); c.geometry.dispose(); c.material.dispose(); } stand.add(mound);
+      const g = new G.PlaneGeometry(1, 1); g.translate(.5, .5, 0); const m = new G.Mesh(g, new G.MeshLambertMaterial({ map: u.map.value, alphaTest: .4, side: G.DoubleSide, colorWrite: false, depthWrite: false })); m.castShadow = true; m.frustumCulled = false; m.rotation.y = Math.atan2(st.sun.x, st.sun.z); st.shade = m; const h = new G.Group(); h.add(m); root.add(h); st.shadeG = h;
+    },
     update(t, dt, camera, level = 0) {
       st.now = t; if (t > st.until && st.pose !== 'idle') { st.pose = 'idle'; st.e = null; } const p = P[st.pose], a = 1 - Math.exp(-dt * 9), el = t - st.t0, e = (k, x, q = a) => { v[k] += (x - v[k]) * q; return v[k]; };
+      if (st.shade) { const q = f.pics[pic], m = st.shade, k = S * (u.uSp.value < 0 ? -1 : 1); if (m.material.map !== u.map.value) m.material.map = u.map.value; m.scale.set(q.w * k, q.h * S, 1); const c = Math.cos(m.rotation.y), s = Math.sin(m.rotation.y); m.position.set(-q.ox * k * c, (q.oy - q.h) * S + fig.position.y, q.ox * k * s);
+        if (camera) { _c.copy(camera.position).sub(root.position); const L = Math.hypot(_c.x, _c.z) || 1, rx = _c.z / L, rz = -_c.x / L; u.uRim.value.set((st.sun.x * rx + st.sun.z * rz) * (u.uSp.value < 0 ? -1 : 1), -.75, .5).x *= 1.1; const l = Math.hypot(u.uRim.value.x, .75); u.uRim.value.x /= l; u.uRim.value.y = -.75 / l; } }
       if (camera && !o.flat) { // stand upright on the local ground and turn like a card towards the camera, leaning back a little when it looks from above
         _c.copy(camera.position).sub(root.position); const D = _c.length() || 1; _c.multiplyScalar(1 / D); const sn = Math.max(-1, Math.min(1, _c.dot(st.U))), pitch = Math.asin(sn) * .55; _f.copy(_c).addScaledVector(st.U, -sn); if (_f.lengthSq() < 1e-5) _f.set(0, 0, 1); _f.normalize();
         _r.crossVectors(st.U, _f).normalize(); _m.makeBasis(_r, st.U, _f); shG.quaternion.setFromRotationMatrix(_m); stand.quaternion.copy(shG.quaternion); _u.copy(st.U).multiplyScalar(Math.cos(pitch)).addScaledVector(_f, -Math.sin(pitch)); _f.multiplyScalar(Math.cos(pitch)).addScaledVector(st.U, Math.sin(pitch)); _m.makeBasis(_r, _u, _f); fig.quaternion.setFromRotationMatrix(_m);
         const side = st.look.clone().sub(root.position).dot(_r); if (side > .8) st.flipT = -1; else if (side < -.8) st.flipT = 1; // both look to the left in the picture: mirror them when the ball is on the other side
       }
       st.flip += (st.flipT - st.flip) * (1 - Math.exp(-dt * 8)); show(p.pic2 && Math.abs(Math.sin(t * 5.6)) < .28 ? p.pic2 : p.pic || 'idle'); let sp = (Math.abs(st.flip) < .06 ? .06 : st.flip) * (o.flat ? 1 : f.pics[pic].dir);
-      if (p.spin1) { const q = Math.min(1, el / (.55 * p.spin1)); sp *= Math.cos((1 - Math.pow(1 - q, 2)) * Math.PI * 2 * p.spin1); } if (p.flip) sp *= Math.cos(Math.max(-.0, Math.sin(t * 3.5)) * Math.PI); if (Math.abs(sp) < .04) sp = .04; u.uSp.value = sp;
+      if (p.spin1) { const q = Math.min(1, el / (.55 * p.spin1)); sp *= Math.cos((1 - Math.pow(1 - q, 2)) * Math.PI * 2 * p.spin1); } if (p.flip) sp *= Math.cos(Math.max(-.0, Math.sin(t * 3.5)) * Math.PI); if (Math.abs(sp) < .04) sp = .04; const is3 = useSolid(); if (st.shade) st.shade.visible = !is3; sh.material.opacity = is3 ? .5 : 1; u.uSp.value = is3 ? 1 : sp;
+      if (is3 && camera) { // a solid figure turns its body to what it looks at, never further than its face can be seen
+        _c.copy(camera.position).sub(root.position); _f.copy(_c).addScaledVector(st.U, -_c.dot(st.U)); if (_f.lengthSq() < 1e-4) _f.set(1, 0, 0).addScaledVector(st.U, -st.U.x); if (_f.lengthSq() < 1e-4) _f.set(0, 0, 1); _f.normalize(); _r.crossVectors(st.U, _f).normalize(); _u.copy(st.look).sub(root.position); const lookAt = Math.max(-.85, Math.min(.85, Math.atan2(_u.dot(_r), _u.dot(_f)))), nat = NAT[file(who, pic)] || 0, busy = st.pose !== 'idle' || t < st.talk; let a3 = lookAt * (busy ? .35 : .8) - nat * .6 + .1 * Math.sin(t * .55 + (who === 'kkae' ? 2 : 0)); if (p.spin1) { const q = Math.min(1, el / (.55 * p.spin1)); a3 += (1 - Math.pow(1 - q, 2)) * Math.PI * 2 * p.spin1; st.yaw = a3; } else st.yaw = st.yaw === undefined || Math.abs(st.yaw - a3) > 4 ? a3 : st.yaw + (a3 - st.yaw) * (1 - Math.exp(-dt * 5));
+        const ca = Math.cos(st.yaw), sa = Math.sin(st.yaw), fx = _f.clone().multiplyScalar(ca).addScaledVector(_r, sa), rx = _r.clone().multiplyScalar(ca).addScaledVector(_f, -sa); _m.makeBasis(rx, st.U, fx); fig.quaternion.setFromRotationMatrix(_m); u.uYaw.value = (lookAt - nat * .4) * .3 + .1 * Math.sin(t * .8); if (st.sun) u.uSun.value.copy(st.sun);
+      }
       const idle = st.pose === 'idle' ? 1 : .35, talking = t < st.talk;
       let head = (p.head || 0) + idle * (.028 * Math.sin(t * .8) + .014 * Math.sin(t * 1.9)), nod = (p.nod || 0) + idle * 1.4 * Math.sin(t * 1.25); if (p.hs) head += p.hs[0] * Math.sin(t * p.hs[1]); if (p.nodA) nod += p.nodA * Math.sin(t * (p.nodF || 6)); if (talking) { nod += 1.2 * Math.sin(t * 11); head += .012 * Math.sin(t * 6.3); }
       u.uHead.value = e('head', head, 1 - Math.exp(-dt * 14)); u.uNod.value = e('nod', nod, 1 - Math.exp(-dt * 16)); u.uBr.value = .5 + .5 * Math.sin(t * 1.9 + (who === 'kkae' ? 1 : 0));
@@ -118,7 +147,7 @@ export function makeCutout(who, o = {}) {
       let hop = 0, sq = 1; if (p.hop) { const q = Math.abs(Math.sin(t * 5.6)); hop = q * p.hop; sq += (q - .35) * .07 * Math.min(1, p.hop * 5); } if (p.once && el < .5) { const q = Math.sin(el / .5 * Math.PI); hop = q * p.once; sq += q * .05; } if (p.sq) sq += p.sq * Math.sin(t * p.sqF);
       if (st.pop > 0) { st.pop = Math.max(0, st.pop - dt * 2.4); const q = 1 - st.pop; sq *= q < .5 ? .15 + 1.95 * q : 1 + .125 * Math.sin((q - .5) * 4 * Math.PI) * (1 - q) * 2; }
       if (st.snap > 0) { sq *= 1 - .1 * Math.sin(st.snap * Math.PI); st.snap = Math.max(0, st.snap - dt * 6); }
-      const z = 1 + e('zoom', p.zoom || 0) - e('low', p.low || 0); u.uSc.value.set(z * (1 + (1 - sq) * .7), z * sq); fig.position.copy(o.flat ? _u.set(0, 1, 0) : st.U).multiplyScalar(o.flat ? hop * .35 : hop); sh.scale.setScalar(1 - Math.min(.5, hop)); sh.scale.x *= Math.max(.35, Math.abs(sp));
+      const z = 1 + e('zoom', p.zoom || 0) - e('low', p.low || 0); u.uSc.value.set(z * (1 + (1 - sq) * .7), z * sq); fig.position.copy(o.flat ? _u.set(0, 1, 0) : st.U).multiplyScalar(o.flat ? hop * .35 : hop); sh.scale.setScalar(1 - Math.min(.5, hop)); if (!body?.visible) sh.scale.x *= Math.max(.35, Math.abs(sp));
       u.uT.value = t; u.uHairA.value = e('hairA', p.hop || p.wig ? 1.9 : 1, 1 - Math.exp(-dt * 3));
       if (t > st.blinkAt) { if (t > st.blinkAt + .16) st.blinkAt = t + 1.6 + Math.random() * 3.4; } const bl = t > st.blinkAt ? Math.sin(Math.min(1, (t - st.blinkAt) / .16) * Math.PI) : 0;
       u.uBlink.value = Math.min(1, Math.max(bl, e('shut', p.eye === 'shut' ? 1 : 0, 1 - Math.exp(-dt * 18)))); u.uWink.value = e('wink', p.eye === 'wink' && el > .25 && el < 1.5 ? 1 : 0, 1 - Math.exp(-dt * 22));

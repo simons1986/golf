@@ -81,7 +81,7 @@ const BUILD = {
 
 function labelSprite(text, col) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 64; const q = c.getContext('2d'); q.font = '900 30px "Malgun Gothic",sans-serif'; const w = Math.min(248, q.measureText(text).width + 34);
-  q.fillStyle = 'rgba(10,26,34,.86)'; q.strokeStyle = col; q.lineWidth = 4; q.beginPath(); q.roundRect((256 - w) / 2, 8, w, 48, 22); q.fill(); q.stroke(); q.fillStyle = '#fff'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillText(text, 128, 34);
+  const F = document.documentElement.classList.contains('film'); q.fillStyle = F ? 'rgba(255,250,236,.96)' : 'rgba(10,26,34,.86)'; q.strokeStyle = col; q.lineWidth = 4; q.beginPath(); q.roundRect((256 - w) / 2, 8, w, 48, 22); q.fill(); q.stroke(); q.fillStyle = F ? '#4a2f1d' : '#fff'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillText(text, 128, 34);
   const t = new G.CanvasTexture(c); t.colorSpace = G.SRGBColorSpace; t.userData.disposable = true; const s = new G.Sprite(new G.SpriteMaterial({ map: t, transparent: true, depthWrite: false })); s.scale.set(1.9, .475, 1); return s;
 }
 // one gadget with its glowing floor ring and name tag. userData.hit(t) = ball went in, userData.fire(t) = ball thrown

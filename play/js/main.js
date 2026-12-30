@@ -2,27 +2,33 @@
 // 18 holes / 6 worlds, per-hole time limit (game ends on timeout), rank = holes cleared then fewest strokes.
 import * as THREE from '../vendor/three-lite.js';
 import { WORLDS } from './courses.js';
-import { ROUNDS, buildHole, limitOf, parOf } from './rounds.js';
+import { ROUNDS, ALL_HOLES, buildHole, limitOf, parOf } from './rounds.js';
+import { addHole, noteLine, bookHTML, bookSum, momentOf, bestMoment, nextGoal } from './book.js';
 import { bestOf, statsOf, addRound, setRank, better } from './records.js';
-import { survey, cityThemeKey, buildCityGround, buildCitySky, buildCityDecor } from './city-scenery.js';
+import { survey, cityThemeKey, buildCityGround, buildCitySky, buildCityDecor, lampLight } from './city-scenery.js';
 import { cityExtras, buildCityZones, CITY_ZONES, makeMover, updateMover, shopsReady } from './city-props.js';
 import { Ambience } from './ambience.js';
 import { makeSim, launch, step, restoreSafe, animalState, spinnerAngle, BALL, DT, MAX_POWER, LIP_ZONE, ZONES, GAD_HOLD, previewPath, flatRoll, rollSpeed } from './physics.js';
 import { SURF_IDS } from './track.js';
 import { THEMES, buildRibbon, buildBoostPads, buildGround, buildSky, buildDecor, buildAmbient, buildProps, buildHazards } from './scenery.js';
+import { filmStand, filmSky, filmGround, filmDecor, filmTick, filmSun, FILM } from './film.js';
+import { startFilmUi, filmHud } from './film-ui.js';
+import { film, filmTheme } from './scenery.js';
 import { makeAnimal, updateAnimal, hurtAnimal, makeBall, spinBall, makeTrail, makeAim, makeBumperMesh, makeSpinnerMesh, makeBursts, makeCharge } from './actors.js';
 import { aimDirection, powerToSpeed } from './aim.js';
 import { Sfx } from './sfx.js';
 import { BandPlayer } from './band.js';
 import { openShare } from './share.js';
+import { makeTour } from './tour.js';
 import { makeCutout, faceImage, pictureReady, loadPoses } from './cutout.js';
 import { Opening } from './opening.js';
+import { stickCard, openStick, stickOpen, stickMine, stickTop } from './stick.js';
 import { allClips, clipFor, Cast, overKey, celebration } from './npc.js';
 import { Celebration, LEVELS } from './celebrate.js';
 import { makeGadget, GADGET_INFO } from './gadgets.js';
 import { Xray, blocked } from './xray.js';
 
-const $ = id => document.getElementById(id);
+const $ = id => document.getElementById(id); if (film) startFilmUi();
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const mix = (a, b, t) => a + (b - a) * t;
 const V3 = THREE.Vector3, VIS = 1.5; // visual ball scale (physics radius unchanged)
@@ -79,7 +85,7 @@ let R = ROUNDS.adventure; // the course being played: which holes, in which orde
 const H_N = () => R.holes.length, holePar = i => parOf(R.holes[i]);
 window.GolfPars = Object.fromEntries(Object.values(ROUNDS).map(q => [q.id, q.holes.map(parOf)]));
 let n = 0, course = null, sim = null, results = [], remaining = 50, expired = false, modalKind = '', active = false, timing = false;
-let drag = null, sceneTime = 0, prevTime = 0, acc = 0, lastSec = -1, lastHud = -1, shots = 0, muted = false, localBest = null, introT = -1, sinkT = 0, holeStart = 0;
+let tour = null, drag = null, sceneTime = 0, prevTime = 0, acc = 0, lastSec = -1, lastHud = -1, shots = 0, muted = false, localBest = null, introT = -1, sinkT = 0, holeStart = 0;
 const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches; let punch = 0, rush = 0, hitStop = 0; // a full swing, a booster, the short stop of the picture at a hard hit
 let shake = 0, sinkFrom = null, charge = null; const bumperPulse = [], animalPulse = [];
 let readyRing = null, built = null, ball = null, trail = null, aim = null, bursts = null, ambient = null, props = null, boost = null, hazards = null, sky = null, water = null, themeKey = 'forest';
@@ -104,8 +110,8 @@ const total = () => results.reduce((a, b) => a + b, 0) + (sim && sim.phase === '
 let lastShot = null, decor = null, ground = null; const xray = new Xray();
 // 차차 and 깨공주: spectators beside the course. playTime = seconds of play this round; the rest is what they react to.
 let chacha = null, kkae = null, playTime = 0, idleT = 0, holePens = 0, shotFrom = 0, nearSaid = false, rollSaid = false, time10Said = false, ending = false, recordSaid = false, cine = null;
-let shot = { cup0: 99, hits: 0, pen: false, gadget: false }; // the shot being played: distance to the hole at the start, things it touched
-let openView = null; const TINT = { snow: '#f3f7ff', space: '#d9d2ff', village: '#fff6e8', city_night: '#dcdcff', city_lakenight: '#dadfff', city_neon: '#e2d8ff', city_dusk: '#ffeade', city_evening: '#ffe6da', city_sunset: '#ffe4cc', city_golden: '#fff1d6' };
+let shot = { cup0: 0, hits: 0, pen: false, gadget: false, secret: false }; // the shot being played: distance to the hole at the start, things it touched
+let openView = null; const TINT = { snow: '#f3f7ff', space: '#d9d2ff', village: '#fff6e8', city_night: '#dcdcff', cityf_night: '#dfe0ff', cityf_autumn: '#fff4e0', city_lakenight: '#dadfff', city_neon: '#e2d8ff', city_dusk: '#ffeade', city_evening: '#ffe6da', city_sunset: '#ffe4cc', city_golden: '#fff1d6' };
 let zones2 = null, superT = 0, screenHit = false; // city: boosters and ramps, afterimage of the super booster, the golf screen
 const portraits = {}, npcOf = who => who === 'kkae' ? kkae : chacha, NPC_NAME = { chacha: '차차', kkae: '깨공주' };
 const cast = new Cast((who, text, pose, snd, key, num, tag) => {
@@ -128,6 +134,12 @@ function chordYaw(s) {
 }
 const angDiff = (a, b) => { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
 
+// Which way to look while aiming: along the course, turning to the cup over the last metres, and back at the cup once the ball has gone past it.
+const beyondCup = () => !!sim && (sim.s ?? 0) > course.cup.s + .25;
+function aimYaw() {
+  const s = clamp(sim.s ?? 0, 0, course.length), path = chordYaw(s), dx = course.cup.pos[0] - sim.p[0], dz = course.cup.pos[2] - sim.p[2]; if (Math.hypot(dx, dz) < .05) return path;
+  const k = clamp((8 - (course.cup.s - s)) / 4, 0, 1); return path + angDiff(path, Math.atan2(dx, dz)) * k * k * (3 - 2 * k);
+}
 function updateCamera(dt, snap = false) {
   if (!course || !renderer) return;
   if (opening) return;
@@ -137,19 +149,26 @@ function updateCamera(dt, snap = false) {
     camera.up.set(0, 1, 0); camera.position.copy(rig.pos); camera.lookAt(rig.look); if (shake > .002) { camera.position.x += (Math.random() - .5) * shake; camera.position.y += (Math.random() - .5) * shake; } shake = Math.max(0, shake - dt * .3); camera.updateMatrixWorld(); return;
   }
   const p = sim.p, v = sim.v, sp = Math.hypot(v[0], v[1], v[2]), rolling = sim.phase === 'rolling';
+  if (introT >= 0 && !CALM) { // the look around before the first shot (tour.js)
+    if (!tour) { const y = aimYaw(), hx = Math.sin(y), hz = Math.cos(y); tour = makeTour(course, { pos: [p[0] - hx * 7.4, p[1] + 6.3, p[2] - hz * 7.4], look: [p[0] + hx * 4.4, p[1] + .3, p[2] + hz * 4.4] }, W / H < .75); }
+    const q = tour.at(Math.min(1, introT)); rig.pos.set(...q.pos); rig.look.set(...q.look); rig.yaw = aimYaw(); rig.loopW = 0; rig.init = true; camera.up.set(0, 1, 0); camera.position.copy(rig.pos); camera.lookAt(rig.look);
+    const fv = W / H < .75 ? (film ? 63 : 58) : W / H < 1.2 ? 52 : 44; rig.fov = fv; if (Math.abs(camera.fov - fv) > .01) { camera.fov = fv; camera.updateProjectionMatrix(); } camera.updateMatrixWorld(); return;
+  }
   let focus = p, yawT;
   if (introT >= 0) { // fly-over from the cup back to the tee
     const k = introT, e = k * k * (3 - 2 * k), s = mix(Math.max(6, course.cup.s), 1.3, e), f = course.track.frameAt(s, _a);
     focus = [f.P[0], f.P[1] + .12, f.P[2]]; yawT = chordYaw(Math.max(0, s - 2));
   } else if (!sim.grounded && sp > 3 && rolling) yawT = Math.atan2(v[0], v[2]);
-  else yawT = chordYaw(clamp(sim.s ?? 0, 0, course.length));
+  else if (sim.phase === 'ready') yawT = aimYaw();
+  else yawT = shots && shotFrom > course.cup.s - 4 ? rig.aim ?? rig.yaw : chordYaw(clamp(sim.s ?? 0, 0, course.length)); // a shot played near the cup keeps the direction it was aimed in
   const kv = 1 - Math.exp(-dt * 9); view.sYaw += (view.yaw - view.sYaw) * kv; view.sScout += (view.scout - view.sScout) * kv; view.sZoom += (view.zoom - view.sZoom) * kv;
   if (introT < 0 && Math.abs(view.sScout) > .02) { // scouting: look from further along (or behind) the track
-    const s0 = clamp((sim.s ?? 0) + view.sScout, 0, course.length - .3), f0 = course.track.frameAt(s0, _a);
-    focus = [f0.P[0], f0.P[1] + .12, f0.P[2]]; yawT = chordYaw(s0);
+    const back = beyondCup(), s0 = clamp((sim.s ?? 0) + (back ? -view.sScout : view.sScout), 0, course.length - .3), f0 = course.track.frameAt(s0, _a);
+    focus = [f0.P[0], f0.P[1] + .12, f0.P[2]]; if (!back) yawT = chordYaw(s0);
   }
   if (!rig.init || snap) { rig.yaw = yawT; }
-  else rig.yaw += angDiff(rig.yaw, yawT) * (1 - Math.exp(-dt * (introT >= 0 ? 12 : rolling ? 3.2 : 2.6)));
+  else rig.yaw += angDiff(rig.yaw, yawT) * (1 - Math.exp(-dt * (introT >= 0 ? 12 : rolling ? 3.2 : 2.6 + 3.4 * clamp(Math.abs(angDiff(rig.yaw, yawT)) / 1.2, 0, 1))));
+  rig.turn = Math.abs(angDiff(rig.yaw, yawT));
   const ready = !rolling && introT < 0, fast = clamp((sp - 6) / 14, 0, 1);
   let dist = introT >= 0 ? 9 : ready ? 7.4 : 6.6 + fast * 1.8, height = introT >= 0 ? 6.4 : ready ? 6.3 : 3.5 + (sim.grounded ? 0 : 1.6) + fast * .7, ahead = ready || introT >= 0 ? 4.4 : 4.5 + fast * 3.5;
   if (course.city) { // drone view at the start, a closer look at the green, and more of the ground ahead while the ball is in the air
@@ -176,13 +195,13 @@ function updateCamera(dt, snap = false) {
   rig.look.x = mix(rig.look.x, lx2, q); rig.look.y = mix(rig.look.y, ly2, q); rig.look.z = mix(rig.look.z, lz2, q);
   rig.init = true;
   camera.up.set(up[0], up[1], up[2]); camera.position.copy(rig.pos); if (shake > .002) { camera.position.x += (Math.random() - .5) * shake; camera.position.y += (Math.random() - .5) * shake; camera.position.z += (Math.random() - .5) * shake; } shake = Math.max(0, shake - dt * .3); camera.lookAt(rig.look);
-  const baseFov = W / H < .75 ? 58 : W / H < 1.2 ? 52 : 44, tf = baseFov + fast * 7 + (course.city ? clamp((sp - 20) / 16, 0, 1) * 9 : 0) + (CALM ? 0 : rush * 6); rig.fov = mix(rig.fov, tf, 1 - Math.exp(-dt * 4)); if (Math.abs(camera.fov - rig.fov) > .01) { camera.fov = rig.fov; camera.updateProjectionMatrix(); }
+  const baseFov = W / H < .75 ? (film ? 63 : 58) : W / H < 1.2 ? 52 : 44, tf = baseFov + fast * 7 + (course.city ? clamp((sp - 20) / 16, 0, 1) * 9 : 0) + (CALM ? 0 : rush * 6); rig.fov = mix(rig.fov, tf, 1 - Math.exp(-dt * 4)); if (Math.abs(camera.fov - rig.fov) > .01) { camera.fov = rig.fov; camera.updateProjectionMatrix(); }
   camera.updateMatrixWorld();
 }
 
 // ---------------------------------------------------------------- scene build
 function disposeTree(o) {
-  o.traverse(c => { if (c.geometry) c.geometry.dispose(); if (c.material) (Array.isArray(c.material) ? c.material : [c.material]).forEach(m => { if (m.map?.userData?.disposable) m.map.dispose(); m.dispose(); }); });
+  o.traverse(c => { if (c.isInstancedMesh) c.dispose(); if (c.geometry && !c.geometry.userData.shared) c.geometry.dispose(); c.customDepthMaterial?.dispose(); if (c.material) (Array.isArray(c.material) ? c.material : [c.material]).forEach(m => { if (m.map?.userData?.disposable) m.map.dispose(); m.dispose(); }); });
 }
 function clearScene() { if (built) { scene.remove(built); disposeTree(built); built = null; } }
 // stretches of track where the surface is steep/inverted (loops): the camera rides the surface there and for a few metres after
@@ -198,18 +217,18 @@ function computeRailZones(c) {
 }
 function buildScene() {
   clearScene(); computeRailZones(course); const city = !!course.city, sv = city ? survey(course) : null; zones2 = null; superT = 0; screenHit = false;
-  themeKey = city ? cityThemeKey(course) : course.world.key; const T = THEMES[themeKey];
+  themeKey = city ? cityThemeKey(course) : course.world.key; filmTheme(film); const T = THEMES[themeKey], fm = film && themeKey === 'forest', cf = !!T.sky; if (fm || cf) filmSun(T.sunDir);
   built = new THREE.Group(); scene.add(built);
   scene.background = new THREE.Color(T.skyLow); scene.fog = new THREE.Fog(T.fog, T.fogNear, T.fogFar);
   hemi.color.set(T.hemiSky); hemi.groundColor.set(T.hemiGround); hemi.intensity = themeKey === 'space' ? .85 : city ? 1.55 + .75 * Math.min(1, T.lit) : .95;
-  sun.color.set(T.sun); sun.intensity = themeKey === 'space' ? 1.1 : city ? (T.lit > .9 ? 1.2 : 2.3) : 1.55; sun.position.set(...T.sunDir.map(x => x * 30));
-  sky = city ? buildCitySky(themeKey) : buildSky(themeKey); built.add(sky);
+  sun.color.set(T.sun); sun.intensity = themeKey === 'space' ? 1.1 : city ? (T.lit > .9 ? 1.2 : 2.3) : 1.55; sun.position.set(...T.sunDir.map(x => x * 30)); if (fm || cf) { sun.intensity = T.sunI; hemi.intensity = T.hemiI; }
+  sky = city ? buildCitySky(themeKey) : fm ? filmSky() : buildSky(themeKey); built.add(sky);
   const ribbon = buildRibbon(course, themeKey, quality); built.add(ribbon);
   boost = buildBoostPads(course, themeKey); built.add(boost);
   hazards = buildHazards(city ? { ...course, hazards: course.hazards.filter(h => !CITY_ZONES.has(h.kind)) } : course, themeKey); built.add(hazards);
   if (city) { zones2 = buildCityZones(course, themeKey); built.add(zones2); }
-  const g = city ? buildCityGround(course, themeKey, quality, sv) : buildGround(course, themeKey, quality); built.add(g.group); water = g.group.userData.water || null;
-  decor = city ? buildCityDecor(course, themeKey, g, quality, sv, cityExtras(g, R.holes[n + 1] >= 18 ? buildHole(R.holes[n + 1]).name : '')) : buildDecor(course, themeKey, g, quality); built.add(decor); ground = g.info;
+  const g = city ? buildCityGround(course, themeKey, quality, sv) : fm ? filmGround(course) : buildGround(course, themeKey, quality); built.add(g.group); water = g.group.userData.water || null;
+  decor = city ? buildCityDecor(course, themeKey, g, quality, sv, cityExtras(g, R.holes[n + 1] >= 18 ? buildHole(R.holes[n + 1]).name : '')) : fm ? filmDecor(course, g, quality) : buildDecor(course, themeKey, g, quality); built.add(decor); ground = g.info; if (cf && T.lit > .4) for (const o of [ribbon, decor, g.group]) lampLight(o, decor.userData.lamps, .8 * T.lit);
   gadgetMeshes.length = 0; props = buildProps(course, themeKey, n + 1); built.add(props);
   ambient = buildAmbient(themeKey, quality); built.add(ambient);
   for (const g of course.gadgets) { const m = makeGadget(g); built.add(m); gadgetMeshes.push(m); }
@@ -217,7 +236,7 @@ function buildScene() {
   for (const a of course.animals) { const m = a.city ? makeMover(a, decor.userData.mat) : makeAnimal(a.kind, a.r); if (a.city) m.userData.hAt = g.info.height; built.add(m); animalMeshes.push(m); a._st = {}; }
   for (const sp of course.spinners) { const m = makeSpinnerMesh(sp, themeKey), f = course.track.frameAt(sp.s, {}); m.position.set(f.P[0] + f.R[0] * sp.l, f.P[1] + f.R[1] * sp.l, f.P[2] + f.R[2] * sp.l); const bas = new THREE.Matrix4().makeBasis(new V3(...f.R), new V3(...f.U), new V3(...f.T)); m.quaternion.setFromRotationMatrix(bas); built.add(m); spinnerMeshes.push(m); }
   for (const b of course.bumpers) { const m = makeBumperMesh(b, themeKey), f = course.track.frameAt(b.s, {}); m.position.set(f.P[0] + f.R[0] * b.l, f.P[1] + f.R[1] * b.l, f.P[2] + f.R[2] * b.l); m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new V3(...f.R), new V3(...f.U), new V3(...f.T))); built.add(m); bumperMeshes.push(m); }
-  chacha = makeCutout('chacha'); chacha.visible = cast.on('chacha'); built.add(chacha); kkae = makeCutout('kkae'); kkae.visible = cast.on('kkae'); built.add(kkae); for (const g of [chacha, kkae]) g.userData.tint(TINT[themeKey] || '#ffffff'); placeNpcs();
+  chacha = makeCutout('chacha'); chacha.visible = cast.on('chacha'); built.add(chacha); kkae = makeCutout('kkae'); kkae.visible = cast.on('kkae'); built.add(kkae); for (const g of [chacha, kkae]) { g.userData.tint(TINT[themeKey] || '#ffffff'); g.userData.sunAt(T.sunDir); if (fm) g.userData.film(T.sunDir, filmStand(g === kkae)); } placeNpcs();
   ball = makeBall(); built.add(ball);
   readyRing = new THREE.Mesh(new THREE.RingGeometry(.3, .38, 32), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: .9, depthWrite: false, side: THREE.DoubleSide })); readyRing.renderOrder = 4; built.add(readyRing); trail = makeTrail(); built.add(trail); aim = makeAim(); built.add(aim); built.add(aim.userData.path); built.add(aim.userData.stop); charge = makeCharge(); built.add(charge); bursts = makeBursts(); built.add(bursts);
   xray.attach([ribbon, boost, hazards, zones2, g.group, decor, props, ...gadgetMeshes], () => renderer?.compile(scene, camera));
@@ -237,12 +256,17 @@ function hud() {
   $('time').textContent = String(sec).padStart(2, '0') + '초'; $('timerBox').classList.toggle('urgent', sec <= 7 && timing); { const held = timing && sim?.phase !== 'ready' && sinkT <= 0; $('timerBox').classList.toggle('held', held); $('timerLabel').textContent = held ? '⏸ 시간 멈춤' : '남은 시간'; } $('timerFill').style.width = remaining / limit() * 100 + '%';
   $('score').textContent = wins() + '홀 통과 · ' + total() + '타 · ' + fmtPar(overPar());
   { const p0 = Math.floor(n / 18) * 18; $('progress').innerHTML = R.holes.slice(p0, p0 + 18).map((_, k) => { const i = p0 + k; return '<div class="dot ' + (i === n ? 'active' : i < wins() ? 'done' : '') + '">' + (i < wins() ? '✓' : i + 1) + '</div>'; }).join(''); }
+  filmHud({ no: n + 1, name: course.name, par: course.par, len: course.yards, sec, k: remaining / limit(), held: timing && sim?.phase !== 'ready' && sinkT <= 0, urgent: sec <= 7 && timing, shots, dist: $('distance').textContent });
   $('cancelAim').disabled = !drag; $('stage').classList.toggle('rolling', sim.phase === 'rolling'); $('stage').classList.toggle('aiming', !!drag);
   if (sec !== lastSec) { lastSec = sec; if (timing && sec > 0 && sec <= 5) sfx.play('tick'); }
 }
-function show(kind, html) { for (const o of stage.querySelectorAll('.bubble')) o.remove(); modalKind = kind; $('modal').classList.toggle('wide', kind === 'card' || kind === 'hole' || kind === 'end'); $('modal').innerHTML = html; $('overlay').hidden = false; band.setPaused(kind === 'pause'); hud(); }
+// Settings panel. It lies above everything, so any window the game opens has to close it first. Browsers without the popover feature (iOS 16 and older) get the same panel by hand.
+const gameSet = $('gameSettings'), popOk = 'popover' in HTMLElement.prototype;
+function closeSettings() { if (!popOk) gameSet.hidden = true; else if (gameSet.matches(':popover-open')) gameSet.hidePopover(); }
+if (!popOk) { gameSet.hidden = true; document.addEventListener('click', e => { if (e.target.closest('#settingsBtn')) { if (!drag) gameSet.hidden = !gameSet.hidden; } else if (e.target.closest('.settingsTop button') || !e.target.closest('#gameSettings')) gameSet.hidden = true; }); }
+function show(kind, html) { closeSettings(); for (const o of stage.querySelectorAll('.bubble')) o.remove(); modalKind = kind; $('modal').classList.toggle('wide', kind === 'card' || kind === 'hole' || kind === 'end'); $('modal').innerHTML = html; $('overlay').hidden = false; band.setPaused(kind === 'pause'); hud(); }
 function close() { modalKind = ''; $('overlay').hidden = true; band.setPaused(false); hud(); }
-function banner(html, ms = 2200) { const b = $('banner'); b.innerHTML = html; b.classList.remove('show'); void b.offsetWidth; b.classList.add('show'); clearTimeout(banner.t); banner.t = setTimeout(() => b.classList.remove('show'), ms); }
+function banner(html, ms = 2200, kind = '') { const b = $('banner'); b.dataset.kind = kind; b.innerHTML = html; b.classList.remove('show'); void b.offsetWidth; b.classList.add('show'); clearTimeout(banner.t); banner.t = setTimeout(() => b.classList.remove('show'), ms); }
 
 // ---------------------------------------------------------------- input / aiming
 // A sliding browser bar moves the whole page under a resting finger; the position on the glass does not change, so Android touches use that.
@@ -255,18 +279,24 @@ function setPull(on, x0, y0, x1, y1) {
   el.style.left = x0 + 'px'; el.style.top = y0 + 'px'; el.style.width = l + 'px'; el.style.transform = 'rotate(' + Math.atan2(dy, dx) + 'rad)';
   $('pullKnob').style.left = x1 + 'px'; $('pullKnob').style.top = y1 + 'px'; $('pullKnob').hidden = false; $('pullBase').style.left = x0 + 'px'; $('pullBase').style.top = y0 + 'px'; $('pullBase').hidden = false;
 }
-function endPull() { $('pull').hidden = true; $('pullKnob').hidden = true; $('pullBase').hidden = true; stage.classList.remove('charging'); stage.style.setProperty('--pw', '0'); }
+function endPull() {
+  if ($('status').textContent === '지금 놓으면 취소') textStatus('공을 뒤로 당겼다가 놓으세요.');
+  $('pull').hidden = true; $('pullKnob').hidden = true; $('pullBase').hidden = true; stage.classList.remove('charging'); stage.style.setProperty('--pw', '0'); }
 function cancelDrag() { sfx.chargeStop(); if (!drag) return; const id = drag.id; drag = null; try { if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id); } catch { } hideAim(); endPull(); setPower(0); hud(); }
 function canAim() { return active && sim && sim.phase === 'ready' && !modalKind && !expired && introT < 0 && sinkT <= 0; }
 function startDrag(e) {
   if (e.button > 0) return;
   if (introT >= 0 && active && !modalKind) { introT = 1; e.preventDefault(); return; } // tap skips fly-over
   if (!canAim() || drag) return;
+  if (rig.turn > .3) updateCamera(.016, true); // still turning round to the cup: finish the turn before the pull is measured
   camera.updateMatrixWorld(); const bp = projectFn(sim.p[0], sim.p[1], sim.p[2]);
   if (!bp || bp.x < -10 || bp.x > W + 10 || bp.y < -10 || bp.y > H + 10) { resetView(); setViewMode(false); textStatus('공이 화면 밖이라 시점을 공으로 돌렸어요. 다시 당겨 보세요.'); e.preventDefault(); return; }
   sfx.unlock(); window.WinterExtras?.startMusic(); sfx.chargeStart(); e.preventDefault(); canvas.setPointerCapture(e.pointerId);
   const r = canvas.getBoundingClientRect(); const g = px(e); drag = { id: e.pointerId, x: g.x, y: g.y, sx: e.clientX - r.left, sy: e.clientY - r.top, dx: 0, dy: 0, power: 0, dir: null, hist: [], putt: puttRange(), cupD: toCup() }; drag.mu = puttMu(drag.putt);
-  textStatus(drag.putt ? '동그라미가 멈출 자리예요. 컵을 살짝 지나게!' : '점선이 공이 실제로 굴러갈 길입니다. 당긴 뒤 놓으세요.');
+  const title = $('banner');
+  if (title.dataset.kind === 'intro') title.classList.remove('show');
+  drag.guide = drag.putt ? '동그라미가 멈출 자리예요. 컵을 살짝 지나게!' : '점선이 공이 실제로 굴러갈 길입니다. 당긴 뒤 놓으세요.';
+  textStatus(drag.guide);
 }
 // Close to the hole the pull means distance: a full pull rolls about twice as far as the cup, so every bit of the pull is a few centimetres.
 function puttRange() { const d = toCup(), ds = course.cup.s - (sim.s ?? 0); return d < 9.5 && ds < 11 && ds > -8 && Math.abs(course.cup.pos[1] - sim.p[1]) < 1.7 ? clamp(d * 2 + 1.2, 3.4, 20) : 0; }
@@ -280,6 +310,12 @@ const dragSpeed = d => d.putt ? rollSpeed(d.power * d.putt, d.mu) : MAX_POWER * 
 function calcDrag(e, g = px(e)) {
   const dx = g.x - drag.x, dy = g.y - drag.y, max = Math.min(190, Math.max(120, Math.min(W, H) * .38)), len = Math.hypot(dx, dy), f = Math.min(1, max / (len || 1)), was = drag.power;
   drag.dx = dx * f; drag.dy = dy * f; drag.power = clamp((len - 8) / (max - 8), 0, 1); // the first 8 px do nothing, so a trembling finger does not aim
+  if (drag.power >= .03) drag.pulled = true;
+  const cancelling = !!drag.pulled && drag.power < .03;
+  if (cancelling !== drag.cancelling) {
+    drag.cancelling = cancelling;
+    textStatus(cancelling ? '지금 놓으면 취소' : drag.guide);
+  }
   if (e.timeStamp) { drag.hist.push({ t: e.timeStamp, x: g.x, y: g.y }); if (drag.hist.length > 12) drag.hist.shift(); }
   if (Math.floor(was * 4) !== Math.floor(drag.power * 4) && navigator.vibrate) try { navigator.vibrate(6); } catch { } // a light tick at every quarter
   camera.updateMatrixWorld(); const a = aimDirection(projectFn, sim.p, sim.U, sim.T, dx, dy); drag.dir = a ? a.dir : null;
@@ -307,7 +343,7 @@ function releaseDrag(e) {
 }
 function shoot(dir, power, speed = MAX_POWER * powerToSpeed(power)) {
   if (!canAim()) return;
-  shotFrom = sim.s ?? 0; nearSaid = false; idleT = 0; rollSaid = false; shot = { cup0: toCup(), hits: 0, pen: false, gadget: false }; if (power > .92) cast.trigger('chacha', 'strong', sceneTime);
+  shotFrom = sim.s ?? 0; rig.aim = aimYaw(); nearSaid = false; idleT = 0; rollSaid = false; shot = { cup0: toCup(), hits: 0, pen: false, gadget: false, secret: false }; if (power > .92) cast.trigger('chacha', 'strong', sceneTime);
   lastShot = { dir: dir.slice(), power, speed }; resetView(); setViewMode(false); launch(sim, dir.map(x => x * speed)); shots++; trail.userData.clear(); sfx.play('putt', power); window.WinterExtras?.startMusic();
   punch = clamp((power - .7) / .3, 0, 1) * .6 + (power >= .7 ? .4 : 0); rush = 0; hitStop = punch && !CALM ? .025 + .025 * punch : 0;
   charge.userData.release(power); shake += .02 + .07 * power; rig.fov += 2 + 7 * power; if (power > .8) flash = Math.max(flash, .35);
@@ -318,7 +354,7 @@ function shoot(dir, power, speed = MAX_POWER * powerToSpeed(power)) {
 // ---- camera gestures: view mode (1 finger) / two fingers / right mouse button / wheel / keys
 const ptrs = new Map(); let camG = null;
 const camAllowed = () => active && sim && sim.phase === 'ready' && !modalKind && introT < 0 && sinkT <= 0 && !window.WinterExtras?.isRankingOpen();
-const viewMax = () => Math.max(0, course.length - (sim.s ?? 0) - .5);
+const viewMax = () => Math.max(0, beyondCup() ? sim.s - .5 : course.length - (sim.s ?? 0) - .5);
 function camPan(dx, dy) { view.yaw += dx * .008; view.scout = clamp(view.scout - dy * .12, -4, viewMax()); }
 function beginCam(n, e) {
   camG = { n, last: n === 1 ? px(e) : null }; try { canvas.setPointerCapture(e.pointerId); } catch { }
@@ -355,6 +391,7 @@ canvas.addEventListener('pointercancel', onCancel); canvas.addEventListener('los
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('wheel', e => { if (!camAllowed()) return; e.preventDefault(); view.zoom = clamp(view.zoom * (e.deltaY > 0 ? 1.1 : .9), .55, 2.2); }, { passive: false });
 document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && $('gameSettings').getClientRects().length) return;
   if (e.key === 'Escape') { if (drag) cancelDrag(); else if (modalKind === 'pause') resumeGame(); else openPause(); return; }
   if ((e.key === 'p' || e.key === 'P') && !e.target.closest?.('input,select,textarea')) { if (modalKind === 'pause') resumeGame(); else openPause(); return; }
   if (!camAllowed() || drag || e.target.closest?.('input,select,textarea')) return;
@@ -376,14 +413,15 @@ soundUI();
 function openPause() {
   if (!active || modalKind || $('rankDialog').open || introT >= 0 && false) return;
   cancelDrag();
-  show('pause', '<div class="medal">⏸</div><h2>일시정지</h2><p>' + (n + 1) + '번 홀 · ' + course.name + '<br>남은 시간 ' + Math.ceil(remaining) + '초 · ' + shots + '타</p><button class="primary" id="resume">▶ 계속하기</button><button class="secondary" id="pauseSound">' + (muted ? '🔇 소리 켜기' : '🔊 소리 끄기') + '</button><button class="secondary" id="pauseMix">🎚 음량 따로 조절</button>' + (coarse && window.GolfEntry?.fs.can ? '<button class="secondary" id="pauseFull">⛶ ' + (window.GolfEntry.fs.on ? '전체화면 끝내기' : '전체화면으로 보기') + '</button>' : '') + '<button class="secondary" id="pauseRestart">처음부터 다시</button>');
+  show('pause', '<div class="medal">⏸</div><h2>일시정지</h2><p>' + (n + 1) + '번 홀 · ' + course.name + '<br>남은 시간 ' + Math.ceil(remaining) + '초 · ' + shots + '타</p><button class="primary" id="resume">▶ 계속하기</button><button class="secondary" id="pauseSound">' + (muted ? '🔇 소리 켜기' : '🔊 소리 끄기') + '</button><button class="secondary" id="pauseMix">🎚 음량 따로 조절</button>' + (coarse && window.GolfEntry?.fs.can ? '<button class="secondary" id="pauseFull">⛶ ' + (window.GolfEntry.fs.on ? '전체화면 끝내기' : '전체화면으로 보기') + '</button>' : '') + '<button class="secondary" id="pauseRestart">처음부터 다시</button><button class="secondary" id="pauseQuit">← 나가기 (다른 게임 고르기)</button>');
+  $('pauseQuit').onclick = () => { show('restart', '<h2>게임에서 나갈까요?</h2><p>지금까지 친 이번 판은 순위에 남지 않아요.<br>전에 등록한 기록은 그대로예요.</p><button id="yes" class="primary">나가기</button><button id="no" class="secondary">계속하기</button>'); $('yes').onclick = () => { showOpening(); showPicker(); }; $('no').onclick = close; };
   if ($('pauseFull')) $('pauseFull').onclick = async () => { const f = window.GolfEntry.fs, b = $('pauseFull'); if (f.on) await f.leave(); else if (!await window.GolfEntry.goFull()) { b.textContent = '이 창에서는 전체화면을 열 수 없어요'; b.disabled = true; return; } b.textContent = '⛶ ' + (f.on ? '전체화면 끝내기' : '전체화면으로 보기'); };
   sfx.play('pause'); $('resume').onclick = resumeGame;
   $('pauseSound').onclick = () => { $('sound').onclick(); $('pauseSound').textContent = muted ? '🔇 소리 켜기' : '🔊 소리 끄기'; };
   $('pauseMix').onclick = () => openMixer(true);
   $('pauseRestart').onclick = () => { close(); $('restart').onclick(); };
 }
-function resumeGame() { if (modalKind !== 'pause') return; close(); sfx.play('resume'); textStatus('다시 시작! 공을 뒤로 당겼다가 놓으세요.'); }
+function resumeGame() { if (modalKind !== 'pause') return; close(); sfx.play('resume'); textStatus(introT >= 0 ? '코스를 둘러보는 중… 화면을 누르면 건너뜁니다.' : '다시 시작! 공을 뒤로 당겼다가 놓으세요.'); }
 $('pause').onclick = openPause;
 document.addEventListener('visibilitychange', () => { if (document.hidden && active && !modalKind) openPause(); });
 
@@ -392,12 +430,13 @@ function startHole(index) {
   cel.cancel(); stage.classList.remove('cel'); cine = null; ending = false; sfx.npcOff?.(); for (const o of stage.querySelectorAll('.bubble')) o.remove();
   n = index; course = buildHole(R.holes[n]); computeRailZones(course); sim = makeSim(course); stage.classList.remove('fail'); bumperPulse.length = animalPulse.length = 0; shake = 0; sinkT = 0; shots = 0; holePens = 0; idleT = 0; nearSaid = false; time10Said = false; rollSaid = false; remaining = limit(); expired = false; punch = rush = hitStop = 0; active = true; timing = false; lastSec = -1; drag = null; acc = 0; sinkT = 0;
   setPower(0); window.WinterExtras?.selectWorldMusic(course.world.music); band.setWorld(course.world.band || course.world.key); amb.set(course.city ? course.scene.amb : null); close();
-  buildScene(); resetView(true); setViewMode(false); rig.init = false; introT = 0; holeStart = sceneTime; updateCamera(.016, true);
-  banner('<small>' + (course.city ? 'CITY ' : '') + 'HOLE ' + (course.city ? course.index - 17 : n + 1) + ' · ' + course.world.name + '</small><b>' + course.name + '</b><span>PAR ' + course.par + ' · ' + course.yards + 'm · ' + course.gimmick + ' · ' + course.limit + '초</span>' + (course.tip ? '<span class="tip">💡 ' + course.tip + '</span>' : ''), 3400);
+  buildScene(); resetView(true); setViewMode(false); rig.init = false; tour = null; introT = 0; holeStart = sceneTime; updateCamera(.016, true);
+  banner('<small>' + (course.city ? 'CITY ' : '') + 'HOLE ' + (course.city ? course.index - 17 : n + 1) + ' · ' + course.world.name + '</small><b>' + course.name + '</b><span>PAR ' + course.par + ' · ' + course.yards + 'm · ' + course.gimmick + ' · ' + course.limit + '초</span>' + (course.tip ? '<span class="tip">💡 ' + course.tip + '</span>' : ''), 3400, 'intro');
   textStatus('코스를 둘러보는 중… 화면을 누르면 건너뜁니다.'); hud();
   if (n + 1 < H_N()) { const next = R.holes[n + 1]; setTimeout(() => buildHole(next), 5000); } // the next hole is computed while this one is played
 }
-function reset() { window.golfStat?.('start_' + R.id); results = []; playTime = 0; recordSaid = false; localBest = bestOf(R.id); startHole(0); window.WinterExtras?.startMusic(); }
+let moments = [], freshHoles = new Set(); // of this round: what the last stroke of each cleared hole was like, and the holes that got a new entry in the notebook
+function reset() { window.golfStat?.('start_' + R.id); results = []; moments = []; freshHoles = new Set(); playTime = 0; recordSaid = false; localBest = bestOf(R.id); startHole(0); window.WinterExtras?.startMusic(); }
 function startRound(id) { R = ROUNDS[id] || ROUNDS.adventure; $('roundNote').textContent = R.name + ' · ' + H_N() + '홀 · PAR ' + R.par + ' · OB·해저드 1벌타 · 비밀 지름길 · 시간 내 홀인하면 다음 홀'; reset(); }
 function endGame(reason) {
   if (modalKind === 'end' || ending) return; ending = true; if ($('rankDialog').open) $('rankDialog').close();
@@ -406,11 +445,12 @@ function endGame(reason) {
   const isBest = addRound(R.id, { cleared, total: all, over: overPar(), ms: playTime * 1000, done: reason === 'complete', strokes, aces: results.filter(v => v === 1).length, eagles: results.filter((v, i) => v - holePar(i) <= -2).length }); localBest = bestOf(R.id); amb.set(null);
   if (reason === 'timeout') { sfx.chargeStop(); sfx.play('end'); band.failStinger(); stage.classList.add('fail'); shake += .08; }
   const who = reason === 'complete' && cast.on('kkae') ? 'kkae' : 'chacha', card = cast.on(who) ? cast.pick(who, reason === 'timeout' ? 'fail' : who === 'kkae' ? 'finish' : 'closing') : null;
-  const showEnd = () => { cine = null; show('end', '<div class="medal">' + (reason === 'timeout' ? '⌛' : '🏆') + '</div><h2>' + (reason === 'timeout' ? '시간 초과 · 도전 종료' : R.name + ' ' + H_N() + '홀 완주!') + '</h2>' + (isBest && cleared ? '<p class="newBest">✨ 내 최고 기록' + (bestBefore ? '을 새로 썼어요!' : '이 생겼어요!') + '</p>' : '') + dareResult(cleared, strokes) + '<p>통과 ' + cleared + ' / ' + H_N() + '홀 · 누적 ' + all + '타' + (cleared ? ' · PAR 대비 ' + fmtPar(overPar()) : '') + (reason === 'timeout' ? '<br>도전 종료: ' + (n + 1) + '번 홀 (' + failedShots + '타째)' : '') + '</p>' + scorecardHTML(reason === 'timeout' ? shots : null) + npcSays(who, card) + '<form class="scoreForm" id="scoreForm"><label for="nickname">이 닉네임으로 기록을 남겨요 (바꿀 수도 있어요)</label><input id="nickname" maxlength="20" autocomplete="nickname" placeholder="이름 또는 닉네임" required><button class="primary" id="registerScore" type="submit">🏆 기록 등록</button><div id="formMessage" class="formMessage" aria-live="polite"></div></form><button class="secondary shareBtn" id="share">📤 결과 공유하기</button><button class="secondary" id="viewRanking">전체 순위 보기</button><button class="secondary" id="next">같은 코스 다시 도전</button><button class="secondary" id="toCourses">다른 코스 고르기</button><button class="secondary" id="toOpening">처음 화면으로</button>');
+  const moment = bestMoment(moments), goal = nextGoal({ complete: reason === 'complete', holes: H_N(), cleared, total: all, best: localBest, isBest, next: { g: R.holes[n], name: course.name } });
+  const showEnd = () => { cine = null; show('end', '<div class="medal">' + (reason === 'timeout' ? '⌛' : '🏆') + '</div><h2>' + (reason === 'timeout' ? '시간 초과 · 도전 종료' : R.name + ' ' + H_N() + '홀 완주!') + '</h2>' + (isBest && cleared ? '<p class="newBest">✨ 내 최고 기록' + (bestBefore ? '을 새로 썼어요!' : '이 생겼어요!') + '</p>' : '') + dareResult(cleared, strokes) + '<p>통과 ' + cleared + ' / ' + H_N() + '홀 · 누적 ' + all + '타' + (cleared ? ' · PAR 대비 ' + fmtPar(overPar()) : '') + (reason === 'timeout' ? '<br>도전 종료: ' + (n + 1) + '번 홀 (' + failedShots + '타째)' : '') + '</p>' + scorecardHTML(reason === 'timeout' ? shots : null) + (moment ? '<div class="endBox"><small>🎬 오늘의 명장면</small><b>' + moment + '</b></div>' : '') + npcSays(who, card) + '<form class="scoreForm" id="scoreForm"><label for="nickname">이 닉네임으로 기록을 남겨요 (바꿀 수도 있어요)</label><input id="nickname" maxlength="20" autocomplete="nickname" placeholder="이름 또는 닉네임" required><button class="primary" id="registerScore" type="submit">🏆 기록 등록</button><div id="formMessage" class="formMessage" aria-live="polite"></div></form><button class="secondary shareBtn" id="share">📤 결과 공유하기</button><button class="secondary" id="viewRanking">전체 순위 보기</button><div class="endBox goal"><small>🎯 다음 목표</small><b>' + goal.goal + '</b><span>' + goal.why + '</span><button class="secondary" id="next">같은 코스 다시 도전</button></div><button class="secondary" id="endBook">📒 나의 36홀 수첩' + (freshHoles.size ? ' · 새 기록 ' + freshHoles.size + '홀' : '') + '</button><button class="secondary" id="toCourses">다른 코스 고르기</button><button class="secondary" id="toOpening">처음 화면으로</button>');
   fillRank(cleared, all, reason === 'complete');
   window.WinterExtras?.attachRoundForm({ course: R.id, holes: results.slice(), failedShots, playMs: Math.round(playTime * 1000), saved: d => { if (d?.rank) setRank(R.id, d.rank); if (d?.rank && d.best?.cleared === cleared && d.best?.total === all) ranked = d.rank; } });
   // the card tells this round only: finished holes and their strokes; a rank only when the board confirmed it for exactly this record
-  const round = { id: R.id, course: R.name, done: cleared, total: H_N(), score: strokes, over: overPar(), aces: results.filter(v => v === 1).length, ms: playTime * 1000, who }; let ranked = 0; $('share').onclick = () => openShare({ ...round, rank: ranked, nick: window.WinterExtras?.cleanNickname($('nickname')?.value) || window.WinterExtras?.getNickname() || '' }); $('next').onclick = reset; $('toCourses').onclick = () => { showOpening(); showPicker(); }; $('toOpening').onclick = showOpening; };
+  const round = { id: R.id, course: R.name, done: cleared, total: H_N(), score: strokes, over: overPar(), aces: results.filter(v => v === 1).length, ms: playTime * 1000, who, moment }; let ranked = 0; $('share').onclick = () => openShare({ ...round, rank: ranked, nick: window.WinterExtras?.cleanNickname($('nickname')?.value) || window.WinterExtras?.getNickname() || '' }); $('next').onclick = reset; $('endBook').onclick = () => openBook(R.id === 'city' ? 18 : 0); $('toCourses').onclick = () => { showOpening(); showPicker(); }; $('toOpening').onclick = showOpening; };
   if (reason === 'timeout') playScene('chacha', 'timeout', 'over', { title: '시간 초과', sub: (n + 1) + '번 홀 · ' + shots + '타' }, showEnd); else showEnd();
 }
 // ---- opening screen: the two characters stand on the first tee, the player picks the nickname used for the leaderboard
@@ -435,16 +475,27 @@ function dareResult(cleared, strokes) {
 // ---- course selection: three cards between the nickname and the first tee
 const mmss = ms => { const v = Math.round(ms / 1000); return Math.floor(v / 60) + ':' + String(v % 60).padStart(2, '0'); }, RANK_CACHE = {};
 function showPicker() {
-  $('opening').hidden = true; $('picker').hidden = false; $('pickList').scrollTop = 0; $('pickName').textContent = (window.WinterExtras?.getNickname() || '골퍼') + '님, 어디로 갈까요?';
-  $('pickList').innerHTML = Object.values(ROUNDS).map((q, i) => { const b = bestOf(q.id), top = RANK_CACHE[q.id]; return '<article class="pick ' + q.id + '"><div class="pickImg"><img src="' + q.img + '" alt="" width="960" height="540"><i>0' + (i + 1) + '</i></div><div class="pickBody"><h3>' + q.name + '</h3><p>' + q.sub + '</p><ul><li><b>' + q.holes.length + '</b>홀</li><li>PAR <b>' + q.par + '</b></li></ul><dl><div><dt>내 최고</dt><dd>' + (b ? recText(q, b) : '아직 없음') + '</dd></div><div><dt>현재 1위</dt><dd id="top-' + q.id + '">' + (top ?? '…') + '</dd></div></dl><div class="pickBtns"><button class="primary" data-go="' + q.id + '">시작하기</button><button class="secondary" data-rank="' + q.id + '">🏆 순위</button></div></div></article>'; }).join('');
+  $('opening').hidden = true; $('picker').hidden = false; $('pickList').scrollTop = 0; $('pickName').textContent = (window.WinterExtras?.getNickname() || '골퍼') + '님, 어떤 게임을 할까요?';
+  $('pickList').innerHTML = Object.values(ROUNDS).map((q, i) => { const b = bestOf(q.id), top = RANK_CACHE[q.id]; return '<article class="pick ' + q.id + '"><div class="pickImg"><img src="' + q.img + '" alt="" width="960" height="540"><i>0' + (i + 1) + '</i></div><div class="pickBody"><h3>' + q.name + '</h3><p>' + q.sub + '</p><ul><li><b>' + q.holes.length + '</b>홀</li><li>PAR <b>' + q.par + '</b></li></ul><dl><div><dt>내 최고</dt><dd>' + (b ? recText(q, b) : '아직 없음') + '</dd></div><div><dt>현재 1위</dt><dd id="top-' + q.id + '">' + (top ?? '…') + '</dd></div></dl><div class="pickBtns"><button class="primary" data-go="' + q.id + '">시작하기</button><button class="secondary" data-rank="' + q.id + '">🏆 순위</button></div></div></article>'; }).join('') + stickCard(); pickCat(pickAt);
+  stickTop();
   for (const q of Object.values(ROUNDS)) window.WinterExtras?.board(q.id).then(d => { const t = d.entries[0]; RANK_CACHE[q.id] = t ? '' : '아직 없음'; const el = $('top-' + q.id); if (!el) return; if (t) { el.textContent = ''; const b = document.createElement('b'); b.textContent = t.nickname; el.append(b, ' ' + t.cleared + '홀 ' + t.total + '타'); RANK_CACHE[q.id] = el.innerHTML; } else el.textContent = '첫 1위에 도전!'; }).catch(() => { const el = $('top-' + q.id); if (el) el.textContent = '불러오지 못함'; });
 }
+// two kinds of game, never side by side: rounds of 18 or 36 holes, and the one-finger game without holes
+let pickAt = new URLSearchParams(location.search).has('stick') ? 'stick' : 'round'; function pickCat(c) { pickAt = c; $('picker').dataset.cat = c; for (const b of $('pickCats').children) b.setAttribute('aria-selected', String(b.dataset.cat === c)); }
+$('pickCats').onclick = e => { const b = e.target.closest('[data-cat]'); if (b) { pickCat(b.dataset.cat); $('picker').scrollTop = 0; } };
 const recText = (q, b) => b.cleared + '홀 · ' + b.total + '타' + (b.over != null && b.cleared ? ' (' + fmtPar(b.over) + ')' : '');
-$('pickList').onclick = e => { const go = e.target.closest('[data-go]'), rk = e.target.closest('[data-rank]'); if (rk) { window.WinterExtras?.openRanking(rk.dataset.rank); return; } if (!go || !opening) return; startCourse(go.dataset.go, go); };
+$('pickList').onclick = e => { const go = e.target.closest('[data-go]'), rk = e.target.closest('[data-rank]'); if (rk) { window.WinterExtras?.openRanking(rk.dataset.rank); return; } if (!go || !opening) return; if (go.dataset.go === 'stick') { sfx.setMuted(true); window.WinterExtras?.setMusicMuted(true); openStick(muted, failed => { sfx.setMuted(muted); window.WinterExtras?.setMusicMuted(muted); if (!muted) { sfx.unlock(); window.WinterExtras?.startMusic(); } const at = $('picker').scrollTop; showPicker(); $('picker').scrollTop = at; if (failed) { $('pickName').textContent = '지금은 이 게임을 열 수 없어요'; $('picker').scrollTop = 0; } }); return; } startCourse(go.dataset.go, go); };
 function startCourse(id, go) { sfx.unlock(); go.textContent = '코스 만드는 중…'; go.disabled = true; setTimeout(async () => { await shopsReady(); $('picker').hidden = true; leaveOpening(); sfx.loadClips([...allClips('chacha'), ...allClips('kkae')]); sfx.loadSmack(); startRound(id); textStatus((window.WinterExtras?.getNickname() || '') + '님, 멋진 라운드 되세요! 화면을 누르면 건너뜁니다.'); }, 40); }
+// the notebook of 36 holes. It opens only where no hole is being played (course selection, result), so no clock is running
+function openBook(from = 0) {
+  const s = bookSum(ALL_HOLES), tab = f => { $('bookList').innerHTML = bookHTML(ALL_HOLES, f, freshHoles); $('bookList').scrollTop = 0; for (const b of $('bookTabs').children) b.setAttribute('aria-selected', String(+b.dataset.from === f)); };
+  $('bookSum').textContent = s.cleared ? '통과한 홀 ' + s.cleared + ' / ' + s.total + ' · 파 이하 ' + s.par + '홀' : '홀을 통과하면 가장 적게 친 타수가 여기에 남아요.';
+  $('bookTabs').onclick = e => { const b = e.target.closest('[data-from]'); if (b) tab(+b.dataset.from); }; tab(from); if (!$('bookDialog').open) $('bookDialog').showModal();
+}
+$('bookClose').onclick = $('bookDone').onclick = () => $('bookDialog').close(); $('pickBook').onclick = () => openBook(0);
 $('pickBack').onclick = () => { $('picker').hidden = true; $('opening').hidden = false; };
 // what the ranking window shows about this player (this device only)
-window.GolfMine = id => { const q = ROUNDS[id], m = statsOf(id); if (!m.plays && !m.best) return ''; const c = (l, v) => '<div><small>' + l + '</small><b>' + v + '</b></div>'; return '<h3>내 기록 <span>이 기기</span></h3><div class="mineGrid">' + c('최고 기록', m.best ? recText(q, m.best) : '–') + c('최고 순위', m.rank ? m.rank + '위' : '–') + c('플레이', m.plays + '회') + c('완주', m.clears + '회') + c('홀인원', m.aces + '회') + c('이글 이상', m.eagles + '회') + c('홀당 평균', m.holes ? (m.strokes / m.holes).toFixed(1) + '타' : '–') + '</div>' + (m.recent.length ? '<p>최근: ' + m.recent.map(r => r.cleared + '홀 ' + r.total + '타' + (r.ms ? ' ' + mmss(r.ms) : '')).join(' / ') + '</p>' : ''); };
+window.GolfMine = id => { if (id === 'stick') return stickMine(); const q = ROUNDS[id], m = statsOf(id); if (!m.plays && !m.best) return ''; const c = (l, v) => '<div><small>' + l + '</small><b>' + v + '</b></div>'; return '<h3>내 기록 <span>이 기기</span></h3><div class="mineGrid">' + c('최고 기록', m.best ? recText(q, m.best) : '–') + c('최고 순위', m.rank ? m.rank + '위' : '–') + c('플레이', m.plays + '회') + c('완주', m.clears + '회') + c('홀인원', m.aces + '회') + c('이글 이상', m.eagles + '회') + c('홀당 평균', m.holes ? (m.strokes / m.holes).toFixed(1) + '타' : '–') + '</div>' + (m.recent.length ? '<p>최근: ' + m.recent.map(r => r.cleared + '홀 ' + r.total + '타' + (r.ms ? ' ' + mmss(r.ms) : '')).join(' / ') + '</p>' : ''); };
 function leaveOpening() { opening = false; $('picker').hidden = true; document.body.classList.remove('opening'); $('opening').hidden = true; }
 // tapping a figure on the opening picture makes it say something
 $('opening').addEventListener('pointerdown', e => { if (!opening || e.target.closest('.opCard')) return; const w = openView?.hit(e.clientX / innerWidth, e.clientY / (canvas.clientHeight || innerHeight)); if (!w) return; sfx.unlock(); const k = w === 'kkae' ? ['birdie', 'eagle', 'goodShot', 'hello'] : ['start', 'gadget', 'bogey', 'boost'], key = k[Math.floor(Math.random() * k.length)]; openView.who[w].userData.pose(w === 'kkae' ? ['thumb', 'jump', 'clap', 'surprise'][k.indexOf(key)] : ['shh', 'laugh', 'smirk', 'look'][k.indexOf(key)], 2, sceneTime); openView.next = sceneTime + 3; sfx.npcSay(w, key, 0, '', clipFor(w, key)); });
@@ -467,6 +518,7 @@ function kkaeExtra() {
 }
 function clearHole() {
   if (!active || sim.phase !== 'sunk') return; active = false; timing = false; results.push(shots); setPower(0); textStatus('홀인!'); hud();
+  const g = R.holes[n], note = addHole(g, shots, course.par); if (note.better) freshHoles.add(g); moments.push(momentOf({ g, name: course.name, par: course.par, shots, left: remaining, pens: holePens, shot }));
   const s = shots, d = s - course.par, lv = celebration(s, course.par), sn = scoreName(s, course.par), who = lv ? 'kkae' : 'chacha', key = lv === 'ace' ? 'holeInOne' : lv || overKey(d), extra = lv ? kkaeExtra() : null;
   // a hole-in-one is also an eagle / albatross / condor depending on the par: say so
   const also = s === 1 ? { 3: '이글', 4: '알바트로스', 5: '콘도르' }[course.par] : '', sub = also ? 'PAR ' + course.par + ' 홀인원 · ' + also + '(' + fmtPar(d) + ')' : s + '타 · ' + fmtPar(d);
@@ -474,7 +526,7 @@ function clearHole() {
     const card = cast.on(who) ? (extra && cast.pick('kkae', extra)) || cast.pick(who, key) : null; cine = null;
     if (n === H_N() - 1) return endGame('complete');
     const g0 = R.holes[n], wc = g0 < 17 ? (g0 + 1) % 3 === 0 : g0 === 17 || buildHole(g0 + 1).world.name !== course.world.name, wn = g0 < 17 ? '다음 월드: ' + WORLDS[Math.floor((g0 + 1) / 3)]?.name : g0 === 17 ? '어드벤처 18홀 완주! 이어서 CITY GOLF로 갑니다' : '다음 동네: ' + buildHole(g0 + 1).world.name, medal = { ace: '🎉', condor: '👑', albatross: '🌈', eagle: '🦅', birdie: '🐦', par: '⛳' }[lv] || '🏌️';
-    show('hole', '<div class="medal">' + medal + '</div><h2>' + sn + (also ? ' · ' + also : '') + (d <= 0 ? '!' : '') + '</h2><p>' + course.name + ' · PAR ' + course.par + ' · ' + s + '타 (' + fmtPar(d) + ')<br>' + wins() + '홀 통과 · 누적 ' + results.reduce((a, b) => a + b, 0) + '타 · PAR 대비 ' + fmtPar(overPar()) + (wc ? '<br>' + wn : '') + '</p>' + npcSays(who, card) + scorecardHTML() + '<button class="primary" id="next">다음 홀</button>'); fillRank(results.length, results.reduce((a, b) => a + b, 0)); $('next').onclick = () => startHole(n + 1);
+    show('hole', '<div class="medal">' + medal + '</div><h2>' + sn + (also ? ' · ' + also : '') + (d <= 0 ? '!' : '') + '</h2><p>' + course.name + ' · PAR ' + course.par + ' · ' + s + '타 (' + fmtPar(d) + ')<br>' + wins() + '홀 통과 · 누적 ' + results.reduce((a, b) => a + b, 0) + '타 · PAR 대비 ' + fmtPar(overPar()) + (wc ? '<br>' + wn : '') + '</p>' + (noteLine(note, course.par) ? '<p class="bookNote">' + noteLine(note, course.par) + '</p>' : '') + npcSays(who, card) + scorecardHTML() + '<button class="primary" id="next">다음 홀</button>'); fillRank(results.length, results.reduce((a, b) => a + b, 0)); $('next').onclick = () => startHole(n + 1);
   };
   const c0 = course; setTimeout(() => { if (course !== c0 || active || modalKind) return; if (lv) { sfx.fanfare(lv); band.duck(LEVELS[lv].sec); } playScene(who, key, lv || 'over', { title: lv ? LEVELS[lv].title : sn, sub, crown: also === '콘도르' }, after); }, 650);
 }
@@ -483,7 +535,7 @@ function handleEvents(ev) {
   for (const e of ev) {
     switch (e) {
       case 'gadgetIn': {
-        const g = sim.gad, gi = course.gadgets.indexOf(g), I = GADGET_INFO[g.kind]; shot.gadget = true; gadgetMeshes[gi]?.userData.hit(sceneTime, GAD_HOLD[g.kind]); sfx.gadgetIn(g.kind); band.duck(1.2);
+        const g = sim.gad, gi = course.gadgets.indexOf(g), I = GADGET_INFO[g.kind]; shot.gadget = I.name; gadgetMeshes[gi]?.userData.hit(sceneTime, GAD_HOLD[g.kind]); sfx.gadgetIn(g.kind); band.duck(1.2);
         speak([g.pos[0] + g.U[0] * 1.7, g.pos[1] + g.U[1] * 1.7, g.pos[2] + g.U[2] * 1.7], I.in, 'gad', 800); textStatus(I.name + '에 들어갔어요!'); if (navigator.vibrate) try { navigator.vibrate(30); } catch { } break;
       }
       case 'gadgetFire': {
@@ -499,7 +551,7 @@ function handleEvents(ev) {
         sfx.play('rim', 1); props.userData.cupHit(); shake += .025; textStatus('아깝다! 홀 가장자리를 돌아 빗나갔어요.'); flash = Math.max(flash, .15);
         bursts.userData.emit(course.cup.pos.map((x, i) => x + course.cup.U[i] * .25), 16, { colors: ['#ffffff', '#ffe9a0'], speed: 3, life: .6, gravity: 6, up: .6, spread: .8 }); if (navigator.vibrate) try { navigator.vibrate(25); } catch { } break;
       }
-      case 'secret': sfx.play('secret'); textStatus('비밀 지름길 발견!'); bursts.userData.emit(sim.p, 40, { colors: ['#fff0a0', '#ffffff', '#9fe3ff'], speed: 5, life: 1, gravity: 2, up: .2, spread: 1.2 }); props.userData.padFlash(); flash = 1; shake += .05; break;
+      case 'secret': shot.secret = true; sfx.play('secret'); textStatus('비밀 지름길 발견!'); bursts.userData.emit(sim.p, 40, { colors: ['#fff0a0', '#ffffff', '#9fe3ff'], speed: 5, life: 1, gravity: 2, up: .2, spread: 1.2 }); props.userData.padFlash(); flash = 1; shake += .05; break;
       case 'boost': sfx.play('boost'); textStatus('부스터 가속!'); flash = .5; rush = Math.max(rush, .75); shake += .02; break;
       case 'portal': sfx.play('portal'); textStatus('포털 통과!'); bursts.userData.emit(sim.p, 28, { colors: ['#e0b0ff', '#ffffff', '#8ae8ff'], speed: 4, life: .8, gravity: 0, up: .4, spread: 1.4 }); flash = .8; rig.pos.lerp(new V3(sim.p[0] - Math.sin(rig.yaw) * 7, sim.p[1] + 4, sim.p[2] - Math.cos(rig.yaw) * 7), .6); break;
       case 'animal': {
@@ -681,7 +733,7 @@ function updateVisuals(dt) {
   course.spinners.forEach((sp, i) => { spinnerMeshes[i].userData.arms.rotation.y = spinnerAngle(sp, sim.clock); });
   bumperMeshes.forEach(m => { const u = m.userData, ht = t - (u.hitT ?? -9); if (u.spin) u.spin.rotation.y = t * 1.5; if (u.swing) u.swing.rotation.z = ht < 2.5 ? Math.sin(ht * 11) * .55 * Math.exp(-ht * 1.8) : 0; if (u.bob) { u.bob.position.x = Math.sin(t * 1.3) * .05; u.bob.position.z = Math.cos(t * 1.1) * .04; } if (u.flash) u.flash.material.emissiveIntensity = .8 + 2.4 * Math.exp(-Math.max(0, ht) * 6); });
   props.userData.update(t); boost.userData.update(t); hazards.userData.update(t); gadgetMeshes.forEach(m => m.userData.update(t, camera)); if (chacha && kkae) { npcLook(); if (chacha.visible) chacha.userData.update(t, dt, camera, sfx.voiceLevel('chacha')); if (kkae.visible) kkae.userData.update(t, dt, camera, sfx.voiceLevel('kkae')); } ambient.userData.update(dt, camera, t); bursts.userData.update(dt);
-  if (water) water.uniforms.t.value = t; sky.material.uniforms.t.value = t; sky.position.copy(camera.position);
+  if (water) water.uniforms.t.value = t; sky.material.uniforms.t.value = t; filmTick(t); sky.position.copy(camera.position);
   // follow-shadow light
   sun.target.position.set(sim.p[0], sim.p[1], sim.p[2]); sun.position.set(sim.p[0] + THEMES[themeKey].sunDir[0] * 30, sim.p[1] + THEMES[themeKey].sunDir[1] * 30, sim.p[2] + THEMES[themeKey].sunDir[2] * 30); sun.target.updateMatrixWorld();
   $('flash').style.opacity = flash; flash = Math.max(0, flash - dt * 2.2);
@@ -691,13 +743,14 @@ function updateVisuals(dt) {
 // ---------------------------------------------------------------- main loop
 let fpsAcc = 0, fpsN = 0, qualityChecked = 0, warm = 0;
 function frame(tms) {
+  if (stickOpen()) { prevTime = 0; requestAnimationFrame(frame); return; } // the one-finger game is on the screen: this one rests
   if (window.StudioIntro?.covering && warm++ > 2) { prevTime = tms; requestAnimationFrame(frame); return; } // behind the maker's opening: a few frames to get ready, then no work until it is nearly over
   const raw = prevTime ? Math.max(0, (tms - prevTime) / 1000) : 0, dt = Math.min(raw, .05); prevTime = tms; sceneTime += dt;
   if (course && renderer) {
     if (sizeDirty && drag && Math.abs(canvas.clientWidth - W) > 1) cancelDrag();
     if (sizeDirty && !drag) resize(); // a small change of height waits until the finger lifts
     if (active && !document.hidden) {
-      if (introT >= 0 && !modalKind) { const skipped = introT >= 1; introT += dt / (course.city ? 4 : 2.2); if (introT >= 1) { introT = -1; timing = true; textStatus('공을 뒤로 당겼다가 놓으세요.'); rig.init = !skipped; const h0 = n; setTimeout(() => { if (n !== h0 || !active || modalKind) return; if (n === 0 && results.length === 0) cha('start', true); else if (Math.random() < .5) cha('start'); else kk('hello'); }, 1300); } }
+      if (introT >= 0 && !modalKind) { const skipped = introT >= 1; introT += dt / (CALM || !tour ? course.city ? 4 : 2.2 : tour.dur); if (introT >= 1) { introT = -1; timing = true; textStatus('공을 뒤로 당겼다가 놓으세요.'); rig.init = !skipped; const h0 = n; setTimeout(() => { if (n !== h0 || !active || modalKind) return; if (n === 0 && results.length === 0) cha('start', true); else if (Math.random() < .5) cha('start'); else kk('hello'); }, 1300); } }
       if (timing && !modalKind && !window.WinterExtras?.isRankingOpen()) { if (sim.phase === 'ready') remaining = Math.max(0, remaining - Math.min(raw, 1)); if (hitStop <= 0) playTime += Math.min(raw, 1); if (remaining <= 0) endGame('timeout'); }
     }
     if (!modalKind && !window.WinterExtras?.isRankingOpen() && !document.hidden) {
@@ -715,7 +768,7 @@ function frame(tms) {
     xray.update(dt, active && introT < 0 && !cine && sinkT <= 0 && (rig.loopW || 0) < .3 && blocked(course, camera.position, sim.p, sim.U, ground?.height, decor?.userData.trees), sim.p, sim.U);
     if (sceneTime - lastHud > .12) { lastHud = sceneTime; hud(); }
     // adaptive quality (before drawing, because it also resizes the canvas): drop a level when the first seconds average below ~38fps
-    if (qualityChecked < 2 && sceneTime > 2 && raw > 0) { fpsAcc += raw; fpsN++; if (fpsN >= 90) { const avg = fpsAcc / fpsN; fpsAcc = fpsN = 0; qualityChecked++; if (avg > .027 && quality !== 'low') { quality = quality === 'high' ? 'mid' : 'low'; applyQuality(); } } }
+    if (!drag && qualityChecked < 2 && sceneTime > 2 && raw > 0) { fpsAcc += raw; fpsN++; if (fpsN >= 90) { const avg = fpsAcc / fpsN; fpsAcc = fpsN = 0; qualityChecked++; if (avg > .027 && quality !== 'low') { quality = quality === 'high' ? 'mid' : 'low'; applyQuality(); } } }
     renderer.render(scene, camera);
   }
   requestAnimationFrame(frame);
@@ -746,6 +799,7 @@ function openMixer(fromPause = false) {
 function songList() { const u = $('mySongs'); if (!u) return; u.replaceChildren(...window.WinterExtras.mySongs().map(s => { const li = document.createElement('li'), t = document.createElement('span'), x = document.createElement('button'); t.textContent = '🎵 ' + s.title; x.textContent = '✕'; x.setAttribute('aria-label', s.title + ' 빼기'); x.onclick = async () => { await window.WinterExtras.removeSong(s); songList(); }; li.append(t, x); return li; })); }
 $('mixBtn').onclick = () => openMixer();
 window.GolfMyMusic = () => { openMixer(); if (modalKind === 'mixer') $('mySongAdd').scrollIntoView({ block: 'center' }); else textStatus('공이 멈춘 뒤에 다시 눌러 주세요.'); };
+$('settingsBtn').addEventListener('click', e => { if (drag) e.preventDefault(); });
 const qSel = $('qualitySelect'); if (qSel) { qSel.value = quality; qSel.onchange = () => { quality = qSel.value; try { localStorage.setItem('golfAdvQuality', quality); } catch { } applyQuality(); if (course) { const keepSim = sim; buildScene(); } }; }
 
 // ---------------------------------------------------------------- boot

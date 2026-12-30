@@ -22,7 +22,7 @@ export class Xray {
   attach(groups, warm) {
     const set = new Set(); for (const g of groups) g?.traverse(o => { if (o.material) for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (!m.isShaderMaterial && !m.isPointsMaterial && !m.isSpriteMaterial) set.add(m); });
     this.mats = [...set]; this.on = false; this.k = 0; this.hold = 0; U.uXs.value = 0;
-    for (const m of this.mats) m.onBeforeCompile = s => { Object.assign(s.uniforms, U); s.vertexShader = '#ifdef XRAY\nvarying vec3 vXw;\n#endif\n' + s.vertexShader.replace('#include <project_vertex>', VERT); s.fragmentShader = '#ifdef XRAY\nvarying vec3 vXw;uniform vec3 uXb,uXu;uniform float uXs;\n#endif\n' + s.fragmentShader.replace('#include <clipping_planes_fragment>', FRAG); };
+    for (const m of this.mats) m.onBeforeCompile = s => { m.userData.film?.(s); Object.assign(s.uniforms, U); s.vertexShader = '#ifdef XRAY\nvarying vec3 vXw;\n#endif\n' + s.vertexShader.replace('#include <project_vertex>', VERT); s.fragmentShader = '#ifdef XRAY\nvarying vec3 vXw;uniform vec3 uXb,uXu;uniform float uXs;\n#endif\n' + s.fragmentShader.replace('#include <clipping_planes_fragment>', FRAG); };
     this.set(true); warm?.(); this.set(false);
   }
   set(on) { this.on = on; for (const m of this.mats) { m.defines = m.defines || {}; if (on) m.defines.XRAY = 1; else delete m.defines.XRAY; m.needsUpdate = true; } }
