@@ -11,10 +11,11 @@ export function longCard() {
   return '<article class="pick stick long"><div class="pickImg"><img src="./course/long.webp" alt="" width="960" height="540"><em>NEW</em></div><div class="pickBody"><h3>톡톡 장타왕</h3><p>땅에 닿을 때마다 톡! 하늘도 가고 바닷속도 가요</p><ul><li><b>8</b>곳 여행</li><li><b>1</b>손가락</li></ul><dl><div><dt>내 최고</dt><dd>' + (m.best ? TEXT.long(m.best) : '아직 없음') + '</dd></div><div><dt>현재 1위</dt><dd id="top-long">…</dd></div></dl><div class="pickBtns"><button class="primary" data-go="long">시작하기</button><button class="secondary" data-rank="long">🏆 순위</button></div></div></article>';
 }
 export function stickTop() { for (const id of ['stick', 'long']) top(id); }
-function top(id) { send(id, window.WinterExtras?.getNickname(), 0, 0).catch(() => {}).then(() => window.WinterExtras.board(id)).then(d => { const el = document.getElementById('top-' + id), t = d.entries[0]; if (!el) return; if (!t) { el.textContent = '첫 1위에 도전!'; return; } const b = document.createElement('b'); b.textContent = t.nickname; el.replaceChildren(b, ' ' + TEXT[id](t.best)); }).catch(() => { const el = document.getElementById('top-' + id); if (el) el.textContent = '불러오지 못함'; }); }
+// whatever could not be sent before goes up first, each run under the name it was played with
+function top(id) { Promise.allSettled(Object.keys(read(WAITS[id])).map(who => send(id, who, 0, 0))).then(() => window.WinterExtras.board(id)).then(d => { const el = document.getElementById('top-' + id), t = d.entries[0]; if (!el) return; if (!t) { el.textContent = '첫 1위에 도전!'; return; } const b = document.createElement('b'); b.textContent = t.nickname; el.replaceChildren(b, ' ' + TEXT[id](t.best)); }).catch(() => { const el = document.getElementById('top-' + id); if (el) el.textContent = '불러오지 못함'; }); }
 export function stickMine(id = 'stick') { const m = mine(id), c = (l, v) => '<div><small>' + l + '</small><b>' + v + '</b></div>'; return m.plays ? '<h3>내 기록 <span>이 기기</span></h3><div class="mineGrid">' + c('최고 기록', TEXT[id](m.best)) + c('도전', m.plays + '판') + '</div>' : ''; }
 // the longest run already on the board, and one that could not be sent yet, for every nickname on this device
-const read = k => { try { return JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch { return {}; } }, put = (k, who, v) => { try { const o = read(k); if (v) o[who] = v; else delete o[who]; localStorage.setItem(k, JSON.stringify(o)); } catch { } }, SENT = { stick: 'stick.sent.v1', long: 'long.sent.v1' }, WAITS = { stick: 'stick.wait.v1', long: 'long.wait.v1' };
+const read = k => { const o = Object.create(null); try { return Object.assign(o, JSON.parse(localStorage.getItem(k) || '{}')); } catch { return o; } }, put = (k, who, v) => { try { const o = read(k); if (v) o[who] = v; else delete o[who]; localStorage.setItem(k, JSON.stringify(o)); } catch { } }, SENT = { stick: 'stick.sent.v1', long: 'long.sent.v1' }, WAITS = { stick: 'stick.wait.v1', long: 'long.wait.v1' };
 // kept until the server has answered, so a lost connection does not lose the record: it goes up with the next run or the next look at the cards
 async function send(id, who, n, ms) {
   const KEPT = SENT[id], WAIT = WAITS[id];
@@ -36,10 +37,12 @@ export function openStick(quiet, back, kind = 'stick') {
   box.onload = () => { clearTimeout(timer); check(); }; timer = setTimeout(() => { if (box) check(); }, 15000); box.src = 'stick/index.html'; document.body.append(box);
 }
 // it shows its own loading text and its way out from the first moment, so only a page that does not come at all is sent back
+// the player's own place on a board: only when the best run of this name is on it
+function placeOf(d, who, best) { const E = d.entries, me = best && E.find(e => e.nickname === who && e.best === best); if (!me) return null; const up = E.filter(e => e.best > best).pop(); return { rank: me.rank, count: d.count, best: { nickname: who, best }, next: up ? { nickname: up.nickname, best: up.best } : null }; }
 function openLong(quiet, back) {
   if (box) return; after = back; box = document.createElement('iframe'); box.className = 'stickFrame'; box.title = '톡톡 장타왕'; box.allow = 'autoplay; fullscreen'; const who = window.WinterExtras?.getNickname();
   // rivals: the names of the board with their metres, for the flags beside the fairway; the player's own record has a flag already
-  window.GolfLong = { quiet, close: () => shut(false), send: (n, ms) => send('long', who, n, ms), ranking: () => window.WinterExtras?.openRanking('long'), rivals: () => window.WinterExtras.board('long').then(d => { const seen = new Set([who]); return d.entries.filter(e => !seen.has(e.nickname) && seen.add(e.nickname)).map(e => ({ name: e.nickname, m: e.best })); }) }; history.pushState({ stick: 1 }, '');
+  window.GolfLong = { quiet, close: () => shut(false), send: (n, ms) => send('long', who, n, ms), ranking: () => window.WinterExtras?.openRanking('long'), rivals: () => window.WinterExtras.board('long').then(d => { const seen = new Set([who]); return { place: placeOf(d, who, read(SENT.long)[who]), list: d.entries.filter(e => !seen.has(e.nickname) && seen.add(e.nickname)).map(e => ({ name: e.nickname, m: e.best })) }; }) }; history.pushState({ stick: 1 }, '');
   const check = () => { let up = false; try { up = !!box.contentDocument.getElementById('load'); } catch { } if (up) box.contentWindow.focus(); else shut(false, true); };
   box.onload = () => { clearTimeout(timer); check(); }; timer = setTimeout(() => { if (box) check(); }, 15000); box.src = 'long/index.html'; document.body.append(box);
 }

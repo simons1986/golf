@@ -7,7 +7,7 @@ window.golfApi = async (path, o = {}) => {
   let r = course === 'stick' || course === 'long' ? await call(`golf_${course}_${post ? 'submit' : 'board'}`, post ? { p_nickname: b.nickname, p_device: b.deviceId, p_best: b.best, p_ms: b.playMs } : {}) : await call(post ? 'golf_course_submit' : 'golf_course_board', { p_course: course, ...old, ...(post ? { p_ms: b.playMs || 0 } : {}) });
   if (r.status === 404 && course === 'adventure') r = await call(post ? 'golf_game_submit' : 'golf_game_board', old);
   const d = await r.json().catch(() => ({})); if (r.ok) return { ok: true, status: 200, json: async () => d };
-  const m = d.message || ''; return { ok: false, status: r.status, json: async () => ({ error: r.status === 404 ? wait : /nickname/.test(m) ? '이 닉네임은 쓸 수 없어요. 한글, 영문, 숫자로 적어 주세요.' : /full/.test(m) ? '순위표가 가득 찼습니다. 운영자에게 알려 주세요.' : '기록을 저장하지 못했습니다. 다시 눌러 주세요.' }) };
+  const m = d.message || ''; return { ok: false, status: r.status === 400 && (course === 'stick' || course === 'long') && !/^bad /.test(m) ? 503 : r.status /* 400 = this record can never be taken; anything else is worth another try */, json: async () => ({ error: r.status === 404 ? wait : /nickname/.test(m) ? '이 닉네임은 쓸 수 없어요. 한글, 영문, 숫자로 적어 주세요.' : /full/.test(m) ? '순위표가 가득 찼습니다. 운영자에게 알려 주세요.' : '기록을 저장하지 못했습니다. 다시 눌러 주세요.' }) };
 };
 // Counts per day only (golf_통계_저장소_설정.sql): page views, one visitor per device and day, rounds started and finished. No name or device number is sent, and nothing is sent outside the two public addresses.
 window.golfStat = (...k) => {

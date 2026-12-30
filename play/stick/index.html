@@ -14,8 +14,12 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 #where{font-size:23px;margin-top:-30px;opacity:0;transition:opacity .35s}#where.on{opacity:1}
 .say{position:fixed;left:-999px;transform:translate(-50%,-50%);z-index:1;font-size:30px;white-space:nowrap;pointer-events:none;text-shadow:0 3px 0 #0b3a4a88;animation:rise .95s forwards}
 .say.big{font-size:44px;color:#ffe45c}
+.say small{display:block;font-size:21px;color:#fff;margin-top:2px}
+.bub{position:fixed;left:-999px;transform:translate(-50%,-100%);z-index:1;padding:7px 13px 8px;border-radius:16px;background:#fffdf6;color:#3b2a1c;font-size:18px;white-space:nowrap;pointer-events:none;box-shadow:0 3px 0 #0b3a4a44;animation:bub .2s}.bub:after{content:'';position:absolute;left:calc(50% + var(--t,0px));bottom:-8px;margin-left:-7px;border:7px solid transparent;border-top-color:#fffdf6;border-bottom:0}.bub.low:after{bottom:auto;top:-8px;border:7px solid transparent;border-bottom-color:#fffdf6;border-top:0}
+@keyframes bub{from{scale:.5;opacity:0}}
 @keyframes rise{0%{opacity:0;margin-top:14px;scale:.6}18%{opacity:1;margin-top:0;scale:1.12}30%{scale:1}75%{opacity:1}100%{opacity:0;margin-top:-14px}}
-#tip{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 7vh);text-align:center;font-size:24px;line-height:1.45;pointer-events:none;text-shadow:0 2px 0 #0b3a4a88;transition:opacity .3s}
+#tip,#over .c{white-space:pre-line}
+#tip{position:fixed;left:50%;transform:translateX(-50%);white-space:pre;padding:8px 20px 10px;border-radius:20px;background:#0b3a4a66;bottom:calc(env(safe-area-inset-bottom) + 7vh);text-align:center;font-size:24px;line-height:1.45;pointer-events:none;text-shadow:0 2px 0 #0b3a4a88;transition:opacity .3s}
 #over{position:fixed;inset:0;display:none;text-align:center;background:linear-gradient(#0a2c3ca0,#0a2c3c40 45%,#0a2c3cc0);pointer-events:none;z-index:3;text-shadow:0 3px 0 #0b3a4a88}
 #over.on{display:block;animation:in .18s}
 @keyframes in{from{opacity:0}}
