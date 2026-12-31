@@ -55,12 +55,15 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){bgm.pause(
 function selectWorldMusic(track){if(worldTrack===track)return;worldTrack=track;if(selected==='auto'){bgm.pause();bgm.src=recording(worldTrack);if(musicStarted)startMusic()}}
 function isRankingOpen(){return rankingOpen}
 function setRankOpen(value){rankingOpen=value;if(value){R('rankDialog').showModal();refreshLeaderboard()}else if(R('rankDialog').open){R('rankDialog').close()}}
-R('rankButton').onclick=()=>{if(typeof phase!=='undefined'&&phase==='rolling')return;if(tab==='stick'||tab==='long')setTab('adventure');setRankOpen(true)};
+R('rankButton').onclick=()=>{if(typeof phase!=='undefined'&&phase==='rolling')return;if(ARCADE[tab])setTab('adventure');setRankOpen(true)};
 R('rankClose').onclick=()=>setRankOpen(false);R('rankDone').onclick=()=>setRankOpen(false);R('rankDialog').addEventListener('close',()=>{rankingOpen=false});
 R('rankRefresh').onclick=refreshLeaderboard;
 // three boards, never mixed: ADVENTURE (the first 18 holes, as before), CITY, and 36 holes in one go
 let tab='adventure';const TABS=[...document.querySelectorAll('#courseTabs button')];
-function setTab(id){tab=id;const one=id==='stick'||id==='long';R('courseTabs').hidden=one;R('rankNote').textContent=one?'새 최고 기록이 나오면 저절로 올라갑니다':'닉네임별 기기 최고 기록 · 시간 초과 시에도 등록 가능';R('rankTitle').textContent=one?(id==='long'?'🏆 톡톡 장타왕':'🏆 한 홀만 더!'):'🏆 코스별 순위';for(const b of TABS)b.setAttribute('aria-selected',b.dataset.course===id)}
+// the games of the arcade: the title of the board, how it is ordered, where this device keeps what it has sent, how one record is written (wide: a longer record needs more room than the name) and what stands small under the name
+const CARS={compact:'지각이',sport:'스포츠카',truck:'각진트럭',tiller:'경운기',kick:'전동킥보드',yogurt:'요구르트카트',golf:'골프카트',wheel:'전동휠'};
+const ARCADE={stick:{title:'🏆 한 홀만 더!',order:'멀리 간 순서, 같은 홀이면 점수 순서',sent:'stick.sent.v2',wide:true,text:e=>e.best+'홀 · '+e.pts.toLocaleString()+'점',worth:e=>e.best*1e8+e.pts},long:{title:'🏆 톡톡 장타왕',order:'멀리 간 순서',sent:'long.sent.v1',text:e=>e.best.toLocaleString()+'m',worth:e=>e.best},tee:{title:'🏆 늦었다! 티오프',order:'점수 높은 순서',sent:'tee.sent.v1',wide:true,under:e=>CARS[e.car],text:e=>e.best.toLocaleString()+'점',worth:e=>e.best}};
+function setTab(id){tab=id;const one=ARCADE[id];R('courseTabs').hidden=one;R('rankNote').textContent=one?'새 최고 기록이 나오면 저절로 올라갑니다':'닉네임별 기기 최고 기록 · 시간 초과 시에도 등록 가능';R('rankTitle').textContent=one?one.title:'🏆 코스별 순위';for(const b of TABS)b.setAttribute('aria-selected',b.dataset.course===id)}
 for(const b of TABS)b.onclick=()=>{setTab(b.dataset.course);refreshLeaderboard()};
 // the one-finger game has a window of its own: its board never stands among the course tabs
 function openRanking(id){if(id)setTab(id);setRankOpen(true)}
@@ -70,16 +73,16 @@ const clockText=ms=>{if(!Number.isFinite(ms)||ms<=0)return '–';const s=Math.ro
 function overText(id,e){const p=window.GolfPars?.[id],st=id==='adventure'?e.strokes:e.total;if(!p||!Number.isFinite(st)||!e.cleared)return '–';const d=st-p.slice(0,e.cleared).reduce((a,b)=>a+b,0);return d===0?'E':d>0?'+'+d:String(d)}
 function rowCell(parent,tag,text,css){const e=document.createElement(tag);e.textContent=text;if(css)e.className=css;parent.appendChild(e);return e}
 // the board of «붙이면 계속»: place, name, how many in a row
-function stickRows(list,data,id){R('rankSummary').textContent=(id==='stick'?'멀리 간 순서, 같은 홀이면 점수 순서 · ':'멀리 간 순서 · ')+data.count+'명';
+function stickRows(list,data,id){const A=ARCADE[id],wide=A.wide?' pts':'';R('rankSummary').textContent=A.order+' · '+data.count+'명';
  if(!data.entries.length){rowCell(list,'div','아직 등록된 기록이 없습니다. 첫 번째 챔피언에 도전하세요!','rankEmpty');return}
- let sent={};try{sent=JSON.parse(localStorage.getItem(id==='stick'?'stick.sent.v2':id+'.sent.v1')||'{}')||{}}catch{}const me=getNickname(),head=rowCell(list,'div','','rankRow three head'+(id==='stick'?' pts':''));['순위','닉네임','기록'].forEach(t=>rowCell(head,'span',t));
- for(const e of data.entries){const row=rowCell(list,'div','','rankRow three'+(id==='stick'?' pts':'')+(e.rank<=3?' podium':'')+(me&&e.nickname===me&&(id==='stick'?e.best*1e8+e.pts:e.best)===sent[me]?' me':''));rowCell(row,'b',e.rank<=3?['🥇','🥈','🥉'][e.rank-1]:String(e.rank));rowCell(row,'span',e.nickname,'name');rowCell(row,'span',id==='long'?e.best.toLocaleString()+'m':e.best+'홀 · '+e.pts.toLocaleString()+'점','total')}}
+ let sent={};try{sent=JSON.parse(localStorage.getItem(A.sent)||'{}')||{}}catch{}const me=getNickname(),head=rowCell(list,'div','','rankRow three head'+wide);['순위','닉네임','기록'].forEach(t=>rowCell(head,'span',t));
+ for(const e of data.entries){const row=rowCell(list,'div','','rankRow three'+wide+(e.rank<=3?' podium':'')+(me&&e.nickname===me&&A.worth(e)===sent[me]?' me':''));rowCell(row,'b',e.rank<=3?['🥇','🥈','🥉'][e.rank-1]:String(e.rank));const nm=rowCell(row,'span',e.nickname,'name');if(A.under?.(e))rowCell(nm,'small',A.under(e));rowCell(row,'span',A.text(e),'total')}}
 // a run is sent by itself when it is this name's longest so far; nothing is asked and nothing waits for it
-async function sendStick(nickname,best,playMs,course='stick',pts=0){const res=await golfApi('/api/leaderboard',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nickname,deviceId:getDeviceId(),course,best,playMs,...(course==='stick'?{pts}:{})})}),data=await res.json();if(!res.ok)throw Object.assign(new Error(data.error||'저장되지 않았습니다.'),{status:res.status});return data}
+async function sendStick(nickname,best,playMs,course='stick',pts=0,extra={}){const res=await golfApi('/api/leaderboard',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nickname,deviceId:getDeviceId(),course,best,playMs,...(course==='stick'?{pts}:extra)})}),data=await res.json();if(!res.ok)throw Object.assign(new Error(data.error||'저장되지 않았습니다.'),{status:res.status});return data}
 async function refreshLeaderboard(){if(rankLoading)return;rankLoading=true;const id=tab,list=R('rankList');list.replaceChildren();R('rankSummary').textContent='';R('rankMe').hidden=true;rowCell(list,'div','순위를 불러오는 중…','rankEmpty');
  {const m=window.GolfMine?.(id)||'';R('rankMine').hidden=!m;R('rankMine').innerHTML=m}
  try{const data=await board(id);if(id!==tab)return;
-  if(id==='stick'||id==='long'){list.replaceChildren();stickRows(list,data,id);return}
+  if(ARCADE[id]){list.replaceChildren();stickRows(list,data,id);return}
   R('rankSummary').textContent=(id==='full'?'36홀을 이어서 친 기록만 · ':'')+'통과 홀 수, 타수'+(id==='adventure'?'':', 플레이 시간')+' 순 · '+data.count+'개 기록';
   list.replaceChildren();
   if(!data.entries.length){rowCell(list,'div','아직 등록된 기록이 없습니다. 첫 번째 챔피언에 도전하세요!','rankEmpty')}
