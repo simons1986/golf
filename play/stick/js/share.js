@@ -2,12 +2,12 @@
 const load = f => new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = f; });
 // an address that other people can open: not this PC, not the home network
 const publicLink = () => /^https:$/.test(location.protocol) && !/^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname) ? location.origin + location.pathname.replace(/stick\/(index\.html)?$/, '?stick') : ''; // inside the big game the link opens its cards at this game
-export async function card({ n, best, isBest, world, shot }) {
+export async function card({ n, best, isBest, world, shot, pts }) {
   const W = 1080, H = 1350, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), [bg, a, b] = await Promise.all([load(shot), load(isBest ? '../char/chacha_laugh.webp' : '../char/chacha_shrug.webp'), load(isBest ? '../char/kkae_jump.webp' : '../char/kkae_clap.webp')]); await document.fonts?.load('80px Jua').catch(() => {});
   g.fillStyle = world.sea[1]; g.fillRect(0, 0, W, H); if (bg) { const k = Math.max(W / bg.width, H / bg.height); g.drawImage(bg, (W - bg.width * k) / 2, (H - bg.height * k) / 2, bg.width * k, bg.height * k); }
   let q = g.createLinearGradient(0, 0, 0, H); q.addColorStop(0, '#062434d0'); q.addColorStop(.55, '#06243460'); q.addColorStop(1, '#062434e8'); g.fillStyle = q; g.fillRect(0, 0, W, H);
   const t = (s, y, z, col = '#fff', x = W / 2) => { g.font = z + 'px Jua,"Malgun Gothic",sans-serif'; g.textAlign = 'center'; g.lineJoin = 'round'; g.lineWidth = z * .12; g.strokeStyle = '#06243499'; g.strokeText(s, x, y); g.fillStyle = col; g.fillText(s, x, y); };
-  t('한 홀만 더!', 132, 92); t(world.icon + ' ' + world.name, 214, 46, '#ffe9a8'); t(String(n), 640, n > 99 ? 380 : 460, isBest ? '#ffd84b' : '#fff'); t('홀까지 갔어요!', 752, 84); t(isBest ? '🏆 내 최고 기록' : '내 최고 ' + best + '홀', 836, 48, '#ffe9a8');
+  t('한 홀만 더!', 132, 92); t(world.icon + ' ' + world.name, 214, 46, '#ffe9a8'); t(String(n), 640, n > 99 ? 380 : 460, isBest ? '#ffd84b' : '#fff'); t('홀까지 갔어요!', 752, 84); t((isBest ? '🏆 내 최고 기록' : '내 최고 ' + best + '홀') + (pts ? ' · ' + pts.toLocaleString() + '점' : ''), 836, 48, '#ffe9a8');
   const man = (i, x, h) => { if (!i) return; const w = h * i.width / i.height; g.drawImage(i, x - w / 2, 1190 - h, w, h); }; man(a, 200, 420); man(b, 880, 420); t('몇 홀까지', 992, 62); t('갈 수 있나요?', 1072, 62);
   q = g.createLinearGradient(0, 0, W, 0); q.addColorStop(0, '#ffe19a'); q.addColorStop(1, '#ffc04e'); g.fillStyle = q; g.fillRect(0, 1200, W, 150); g.fillStyle = '#4a2f1d'; g.font = '60px Jua,"Malgun Gothic",sans-serif'; g.fillText('⛳ 골프는 열정!', W / 2, 1297); return c;
 }

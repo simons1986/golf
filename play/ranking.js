@@ -70,12 +70,12 @@ const clockText=ms=>{if(!Number.isFinite(ms)||ms<=0)return '–';const s=Math.ro
 function overText(id,e){const p=window.GolfPars?.[id],st=id==='adventure'?e.strokes:e.total;if(!p||!Number.isFinite(st)||!e.cleared)return '–';const d=st-p.slice(0,e.cleared).reduce((a,b)=>a+b,0);return d===0?'E':d>0?'+'+d:String(d)}
 function rowCell(parent,tag,text,css){const e=document.createElement(tag);e.textContent=text;if(css)e.className=css;parent.appendChild(e);return e}
 // the board of «붙이면 계속»: place, name, how many in a row
-function stickRows(list,data,id){R('rankSummary').textContent='멀리 간 순서 · '+data.count+'명';
+function stickRows(list,data,id){R('rankSummary').textContent=(id==='stick'?'멀리 간 순서, 같은 홀이면 점수 순서 · ':'멀리 간 순서 · ')+data.count+'명';
  if(!data.entries.length){rowCell(list,'div','아직 등록된 기록이 없습니다. 첫 번째 챔피언에 도전하세요!','rankEmpty');return}
- let sent={};try{sent=JSON.parse(localStorage.getItem(id+'.sent.v1')||'{}')||{}}catch{}const me=getNickname(),head=rowCell(list,'div','','rankRow three head');['순위','닉네임','기록'].forEach(t=>rowCell(head,'span',t));
- for(const e of data.entries){const row=rowCell(list,'div','','rankRow three'+(e.rank<=3?' podium':'')+(me&&e.nickname===me&&e.best===sent[me]?' me':''));rowCell(row,'b',e.rank<=3?['🥇','🥈','🥉'][e.rank-1]:String(e.rank));rowCell(row,'span',e.nickname,'name');rowCell(row,'span',id==='long'?e.best.toLocaleString()+'m':e.best+'홀','total')}}
+ let sent={};try{sent=JSON.parse(localStorage.getItem(id==='stick'?'stick.sent.v2':id+'.sent.v1')||'{}')||{}}catch{}const me=getNickname(),head=rowCell(list,'div','','rankRow three head'+(id==='stick'?' pts':''));['순위','닉네임','기록'].forEach(t=>rowCell(head,'span',t));
+ for(const e of data.entries){const row=rowCell(list,'div','','rankRow three'+(id==='stick'?' pts':'')+(e.rank<=3?' podium':'')+(me&&e.nickname===me&&(id==='stick'?e.best*1e8+e.pts:e.best)===sent[me]?' me':''));rowCell(row,'b',e.rank<=3?['🥇','🥈','🥉'][e.rank-1]:String(e.rank));rowCell(row,'span',e.nickname,'name');rowCell(row,'span',id==='long'?e.best.toLocaleString()+'m':e.best+'홀 · '+e.pts.toLocaleString()+'점','total')}}
 // a run is sent by itself when it is this name's longest so far; nothing is asked and nothing waits for it
-async function sendStick(nickname,best,playMs,course='stick'){const res=await golfApi('/api/leaderboard',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nickname,deviceId:getDeviceId(),course,best,playMs})}),data=await res.json();if(!res.ok)throw Object.assign(new Error(data.error||'저장되지 않았습니다.'),{status:res.status});return data}
+async function sendStick(nickname,best,playMs,course='stick',pts=0){const res=await golfApi('/api/leaderboard',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nickname,deviceId:getDeviceId(),course,best,playMs,...(course==='stick'?{pts}:{})})}),data=await res.json();if(!res.ok)throw Object.assign(new Error(data.error||'저장되지 않았습니다.'),{status:res.status});return data}
 async function refreshLeaderboard(){if(rankLoading)return;rankLoading=true;const id=tab,list=R('rankList');list.replaceChildren();R('rankSummary').textContent='';R('rankMe').hidden=true;rowCell(list,'div','순위를 불러오는 중…','rankEmpty');
  {const m=window.GolfMine?.(id)||'';R('rankMine').hidden=!m;R('rankMine').innerHTML=m}
  try{const data=await board(id);if(id!==tab)return;

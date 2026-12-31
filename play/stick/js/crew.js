@@ -23,6 +23,10 @@ const ACT = {
   boat: [1, ['오'], [], ['cheer'], ['look'], 1.8, ['배에 태워 보세요!'], ['어이~ 배 온다!']],
   whale: [1, ['와우', '오잉'], [], ['surprise'], ['look'], 1.8, ['고래 등에 올려요!'], ['고래다, 고래!']],
   spout: [1, ['오잉'], [], ['surprise'], ['shh'], 1.8, ['물기둥 조심해요!'], ['쉿, 멈출 때 쳐요']],
+  fever: [1, ['미쳤다', '대박'], ['야호', '앗싸'], ['dance'], ['clap', 'laugh'], 2.6, ['피버! 다 같이 춤춰요!'], ['파티다, 파티!', '거북아, 너도 추냐?']],
+  ten: [1, ['와우', '대박'], ['야호'], ['cheer', 'jump'], ['clap'], 2, ['10홀 더 왔어요!', '여기까지 오다니!'], ['슬슬 어려워져요~', '이제부터 진짜예요!']],
+  spring: [1, ['오잉'], [], ['cheer'], ['look'], 1.8, ['통통 발판이에요!'], ['발판부터 맞혀요!']],
+  pulse: [1, ['오잉'], [], ['surprise'], ['shh'], 1.8, ['그린이 숨을 쉬어요!'], ['커질 때를 노려요!']],
   world: [1, ['와우', '이야'], [], ['dance', 'cheer'], ['wave'], 1.8, ['와, 여기 예쁘다!'], ['새 바다 도착!']],
   wait: [1, ['쿠', '흐흐', '예에'], [], ['cheer', 'nod'], ['watch', 'back', 'shh'], 2, ['할 수 있어요!', '천천히 해도 돼요!'], ['해 지겠어요~', '졸린데요…']],
 };
@@ -39,7 +43,7 @@ export function makeCrew(scene, splash = () => {}) {
   const hush = () => { bub?.e.remove(); bub = null; };
   function words(w, txt, sec) { hush(); const e = document.createElement('div'); e.className = 'bub'; e.textContent = txt; document.body.append(e); bub = { e, w, end: t + sec, W: e.offsetWidth, H: e.offsetHeight }; }
   return {
-    /* is this place under the tube, now or where it is going? */ covers: (x, z) => Math.min(Math.hypot(x - at.x, z - at.z), Math.hypot(x - goal.x, z - goal.z)) < R + 1.9,
+    /* is this place under the tube, now or where it is going? */ covers: (x, z, more = 0) => Math.min(Math.hypot(x - at.x, z - at.z), Math.hypot(x - goal.x, z - goal.z)) < R + 1.9 + more,
     raft, man, radius: R + .27,
     sound(ac, out) { if (ctx) return; ctx = ac; dest = out; for (const f of Object.values(V)) fetch(f).then(r => r.arrayBuffer()).then(b => ac.decodeAudioData(b)).then(b => { bufs[f] = b; }).catch(() => {}); },
     show(on) { if (!on) hush(); raft.visible = on; for (const w in man) man[w].visible = on; }, // the big pictures take over on the result screen

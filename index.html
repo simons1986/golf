@@ -48,7 +48,7 @@ footer{text-align:center;padding:34px 20px 44px;border-top:1px solid var(--line)
 </header>
 <main>
   <div>
-    <section class="oneMore"><img src="play/course/stick.webp" width="960" height="540" loading="lazy" alt="바다 위 섬 그린에 공을 올리는 게임 화면"><div><small>NEW · 골프 오락실</small><h2>한 홀만 더!</h2><p>화면을 꾹 눌렀다 놓으면 공이 다음 그린으로 날아갑니다. 그린에 올리면 계속, 놓치면 끝입니다. 몇 홀까지 갈 수 있는지 겨뤄 보세요.</p></div></section>
+    <section class="oneMore"><img src="play/course/stick.webp" width="960" height="540" loading="lazy" alt="바다 위 섬 그린에 공을 올리는 게임 화면"><div><small>NEW · 골프 오락실</small><h2>한 홀만 더!</h2><p>화면을 꾹 눌렀다 놓으면 공이 다음 그린으로 날아갑니다. 그린에 올리면 계속, 놓치면 끝입니다. 10홀마다 조금씩 어려워지고, 핀에 연속으로 붙이면 피버가 터집니다.</p></div></section>
     <section class="oneMore"><img src="play/course/long.webp" width="960" height="540" loading="lazy" alt="구름 위 길을 날아가는 공과 양옆에서 따라가는 차차와 깨공주"><div><small>NEW · 골프 오락실</small><h2>톡톡 장타왕</h2><p>티샷을 날린 뒤 공이 땅에 닿을 때마다 화면을 톡 누르세요. 회오리를 타고 하늘로, 바닷속으로, 고래를 타고 다시 바다 위로 갑니다. 순위에 오른 분들의 깃발도 길가에 꽂혀 있어요.</p></div></section>
     <section><h2>코스 라운드는 이렇게 합니다</h2>
       <ol class="how">
@@ -78,7 +78,7 @@ function draw() {
   const b = $('board'); b.replaceChildren(); $('more').hidden = all || rows.length <= 10;
   if (!rows.length) return el('div', '아직 기록이 없습니다. 첫 번째로 이름을 올려 보세요.', b, 'empty');
   const t = el('table', null, b), h = el('tr', null, el('thead', null, t)); const one = tab === 'stick' || tab === 'long'; (one ? ['순위', '닉네임', '기록'] : ['순위', '닉네임', '통과 홀', '타수']).forEach(x => el('th', x, h).scope = 'col');
-  const body = el('tbody', null, t); for (const r of all ? rows : rows.slice(0, 10)) { const tr = el('tr', null, body, r.rank <= 3 ? 'top' : ''); (one ? [r.rank, r.nickname, tab === 'long' ? r.best.toLocaleString() + 'm' : r.best + '홀'] : [r.rank, r.nickname, r.cleared + '홀', r.total + '타']).forEach(x => el('td', x, tr)); }
+  const body = el('tbody', null, t); for (const r of all ? rows : rows.slice(0, 10)) { const tr = el('tr', null, body, r.rank <= 3 ? 'top' : ''); (one ? [r.rank, r.nickname, tab === 'long' ? r.best.toLocaleString() + 'm' : r.best + '홀 · ' + r.pts.toLocaleString() + '점'] : [r.rank, r.nickname, r.cleared + '홀', r.total + '타']).forEach(x => el('td', x, tr)); }
 }
 async function load() {
   const c = tab; $('again').disabled = true;
@@ -87,7 +87,7 @@ async function load() {
   $('again').disabled = false;
 }
 $('more').onclick = () => { all = true; draw(); }; $('again').onclick = load;
-for (const b of document.querySelectorAll('.tabs button')) b.onclick = () => { tab = b.dataset.c; all = false; for (const x of document.querySelectorAll('.tabs button')) x.setAttribute('aria-selected', x === b); $('sum').textContent = tab === 'long' ? '한 번에 멀리 보낸 거리 순서입니다.' : tab === 'stick' ? '한 번에 멀리 간 순서이고, 같은 홀 수는 공동 순위입니다.' : '많은 홀을 통과한 순서이고, 같으면 타수가 적은 쪽이 앞섭니다.' + (tab === 'adventure' ? '' : ' 타수도 같으면 빨리 친 쪽이 앞섭니다.') + (tab === 'full' ? ' 36홀을 이어서 친 기록만 올라갑니다.' : ''); load(); };
+for (const b of document.querySelectorAll('.tabs button')) b.onclick = () => { tab = b.dataset.c; all = false; for (const x of document.querySelectorAll('.tabs button')) x.setAttribute('aria-selected', x === b); $('sum').textContent = tab === 'long' ? '한 번에 멀리 보낸 거리 순서입니다.' : tab === 'stick' ? '더 멀리 간 사람이 앞서고, 같은 홀이면 점수가 높은 사람이 앞섭니다.' : '많은 홀을 통과한 순서이고, 같으면 타수가 적은 쪽이 앞섭니다.' + (tab === 'adventure' ? '' : ' 타수도 같으면 빨리 친 쪽이 앞섭니다.') + (tab === 'full' ? ' 36홀을 이어서 친 기록만 올라갑니다.' : ''); load(); };
 function mine() { try { const m = JSON.parse(localStorage.getItem('adventurePuttBest')); if (m && m.cleared > 0) { $('mine').textContent = `이 기기의 어드벤처 최고 기록은 ${m.cleared}홀 통과, ${m.total}타입니다.`; $('mine').hidden = false; } } catch { } }
 mine(); load(); addEventListener('pageshow', e => { if (e.persisted) { mine(); load(); } });
 </script>
