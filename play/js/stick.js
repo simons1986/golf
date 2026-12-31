@@ -10,6 +10,11 @@ export function longCard() {
   const m = mine('long');
   return '<article class="pick stick long"><div class="pickImg"><img src="./course/long.webp" alt="" width="960" height="540"><em>NEW</em></div><div class="pickBody"><h3>톡톡 장타왕</h3><p>땅에 닿을 때마다 톡! 하늘도 가고 바닷속도 가요</p><ul><li><b>8</b>곳 여행</li><li><b>1</b>손가락</li></ul><dl><div><dt>내 최고</dt><dd>' + (m.best ? TEXT.long(m.best) : '아직 없음') + '</dd></div><div><dt>현재 1위</dt><dd id="top-long">…</dd></div></dl><div class="pickBtns"><button class="primary" data-go="long">시작하기</button><button class="secondary" data-rank="long">🏆 순위</button></div></div></article>';
 }
+// «늦었다! 티오프»: the third game of the arcade, a drive to the golf club. A page of its own (public/tee) with its own record on this device; it has no board yet
+export function teeCard() {
+  let best = 0; try { best = +localStorage.getItem('tee_best_3') || 0; } catch { }
+  return '<article class="pick stick tee"><div class="pickImg"><img src="./course/tee.webp" alt="" width="960" height="540"><em>NEW</em></div><div class="pickBody"><h3>늦었다! 티오프</h3><p>90초 안에 골프장까지! 친구들을 태우고 달려요</p><ul><li><b>4</b>명 드라이버</li><li><b>8</b>가지 탈것</li></ul><dl><div><dt>내 최고</dt><dd>' + (best ? best.toLocaleString() + '점' : '아직 없음') + '</dd></div><div><dt>순위</dt><dd>준비 중</dd></div></dl><div class="pickBtns"><button class="primary" data-go="tee">시작하기</button></div></div></article>';
+}
 export function stickTop() { for (const id of ['stick', 'long']) top(id); }
 // whatever could not be sent before goes up first, each run under the name it was played with
 function top(id) { Promise.allSettled(Object.keys(read(WAITS[id])).map(who => send(id, who, 0, 0))).then(() => window.WinterExtras.board(id)).then(d => { const el = document.getElementById('top-' + id), t = d.entries[0]; if (!el) return; if (!t) { el.textContent = '첫 1위에 도전!'; return; } const b = document.createElement('b'); b.textContent = t.nickname; el.replaceChildren(b, ' ' + TEXT[id](t.best)); }).catch(() => { const el = document.getElementById('top-' + id); if (el) el.textContent = '불러오지 못함'; }); }
@@ -29,9 +34,9 @@ let box = null, timer = 0;
 export const stickOpen = () => !!box;
 // the back key of a phone closes this game first, instead of leaving the whole page
 addEventListener('popstate', () => { if (box) shut(true); });
-let after = null; function shut(byKey, failed = false) { if (!box) return; clearTimeout(timer); box.remove(); box = null; delete window.GolfStick; delete window.GolfLong; if (!byKey) history.back(); after(failed); }
+let after = null; function shut(byKey, failed = false) { if (!box) return; clearTimeout(timer); box.remove(); box = null; delete window.GolfStick; delete window.GolfLong; delete window.GolfTee; if (!byKey) history.back(); after(failed); }
 export function openStick(quiet, back, kind = 'stick') {
-  if (kind === 'long') return openLong(quiet, back);
+  if (kind === 'long') return openLong(quiet, back); if (kind === 'tee') return openTee(quiet, back);
   if (box) return; after = back; const who = window.WinterExtras?.getNickname(); box = document.createElement('iframe'); box.className = 'stickFrame'; box.title = '한 홀만 더!'; box.allow = 'web-share; clipboard-write; autoplay; fullscreen';
   window.GolfStick = { quiet, close: () => shut(false), send: (n, ms, p) => send('stick', who, n, ms, p), ranking: () => window.WinterExtras?.openRanking('stick') }; history.pushState({ stick: 1 }, '');
   // it did not come up (no connection, no 3D): go back to the cards instead of standing still
@@ -47,4 +52,9 @@ function openLong(quiet, back) {
   window.GolfLong = { quiet, close: () => shut(false), send: (n, ms) => send('long', who, n, ms), ranking: () => window.WinterExtras?.openRanking('long'), rivals: () => window.WinterExtras.board('long').then(d => { const seen = new Set([who]); return { place: placeOf(d, who, read(SENT.long)[who]), list: d.entries.filter(e => !seen.has(e.nickname) && seen.add(e.nickname)).map(e => ({ name: e.nickname, m: e.best })) }; }) }; history.pushState({ stick: 1 }, '');
   const check = () => { let up = false; try { up = !!box.contentDocument.getElementById('load'); } catch { } if (up) box.contentWindow.focus(); else shut(false, true); };
   box.onload = () => { clearTimeout(timer); check(); }; timer = setTimeout(() => { if (box) check(); }, 15000); box.src = 'long/index.html'; document.body.append(box);
+}
+function openTee(quiet, back) {
+  if (box) return; after = back; box = document.createElement('iframe'); box.className = 'stickFrame'; box.title = '늦었다! 티오프'; box.allow = 'autoplay; fullscreen'; window.GolfTee = { quiet, close: () => shut(false) }; history.pushState({ stick: 1 }, '');
+  const check = () => { let up = false; try { up = !!box.contentDocument.getElementById('load'); } catch { } if (up) box.contentWindow.focus(); else shut(false, true); };
+  box.onload = () => { clearTimeout(timer); check(); }; timer = setTimeout(() => { if (box) check(); }, 15000); box.src = 'tee/index.html'; document.body.append(box);
 }
